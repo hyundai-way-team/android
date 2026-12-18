@@ -8,7 +8,7 @@ HTTPS 는 포스크탑의 Caddy 가 붙여 준다(인증서 자동). 포스크�
                                   └→ way-server:8080            (way.posktop.duckdns.org)
 ```
 
-- Way 서버는 맥에서 빌드해 결과물만 올린다(서버에서 Gradle 을 돌리지 않음).
+- Way 서버는 맥(또는 GitHub Actions 러너)에서 빌드해 결과물만 올린다(서버에서 Gradle 을 돌리지 않음).
 - 컨테이너 메모리 상한 420MB(JVM 힙 256MB). 띄우기 전에 서버 남은 메모리가 600MB 아래면 멈춘다.
 - 운영에선 개발용 경로(`/dev/sms` 문자 사본 — 동승자 이름·링크가 있음)를 끈다(`WAY_DEV_ROUTES=0`). 상태 확인은 `/api/health`.
 
@@ -33,6 +33,8 @@ WAY_DOMAIN=way.posktop.duckdns.org bash deploy/lightsail/deploy.sh
 ```
 
 끝나면 앱 `WayConfig.SERVER_URL` 을 `https://<WAY_DOMAIN>` 으로.
+
+저장소 변수 `WAY_CD_ENABLED` 가 `true` 이면, `main` 에 서버 쪽 변경이 들어갈 때 GitHub Actions(`.github/workflows/server.yml`)가 테스트 뒤 같은 스크립트로 올린다. 필요한 Secret·Variable 과 켜는 순서는 [README 의 CI/CD](../../README.md#cicd).
 
 ## 카카오 로컬 API 키(지정 주정차 금지구역)
 

@@ -269,7 +269,42 @@ $ANDROID_HOME/extras/google/auto/desktop-head-unit
 WAY_MAP_DIR=app/src/main/assets/map server/build/install/server/bin/server
 ```
 
-`WAY_MAP_DIR`는 동승자 웹이 앱과 같은 오프라인 지도를 쓰게 합니다. 서버는 8080 포트로 뜨며, 앱의 `SERVER_URL`을 `http://10.0.2.2:8080`으로 바꾸면 에뮬레이터 앱이 붙습니다. 동승자 웹 주소 끝에 `?demo`를 붙이면 휴대폰 없이 가상 위치로 걸어오는 동승자를 흉내 냅니다. 운영에서는 `WAY_DEV_ROUTES=0`으로 개발용 경로를 끕니다. 임시 서버에 올리는 방법은 [deploy/lightsail/README.md](deploy/lightsail/README.md)에 있습니다.
+`WAY_MAP_DIR`는 동승자 웹이 앱과 같은 오프라인 지도를 쓰게 합니다. 서버는 8080 포트로 뜨며, 앱의 `SERVER_URL`을 `http://10.0.2.2:8080`으로 바꾸면 에뮬레이터 앱이 붙습니다. 동승자 웹 주소 끝에 `?demo`를 붙이면 휴대폰 없이 가상 위치로 걸어오는 동승자를 흉내 냅니다. 운영에서는 `WAY_DEV_ROUTES=0`으로 개발용 경로를 끕니다. 임시 서버에 손으로 올리는 방법은 [deploy/lightsail/README.md](deploy/lightsail/README.md)에, GitHub Actions로 올리는 방법은 아래 「CI/CD」에 있습니다.
+
+### CI/CD
+
+GitHub Actions 워크플로는 `.github/workflows`에 있습니다. `develop`·`main`으로 가는 PR과 두 브랜치에 push할 때 실행되고, Actions 탭에서 손으로도 실행할 수 있습니다.
+
+| 워크플로 | 하는 일 |
+|---|---|
+| `android.yml` | `./gradlew test assembleDebug`. 서버를 포함한 모든 모듈의 단위 테스트를 하고 디버그 APK를 만듭니다. 모듈 이름을 적지 않아서 새 모듈도 함께 실행됩니다. APK는 실행 결과의 Artifacts(`debug-apks`)에 14일 남습니다. iOS·문서·배포·`tools`·`apk` 파일만 바뀌면 실행되지 않습니다 |
+| `server.yml` | `./gradlew :domain:test :data:test :server:test :server:installDist`. 서버와 서버가 쓰는 domain·data를 테스트하고 서버 실행 파일을 만들어 봅니다. `main`에서는 이어서 Lightsail에 배포할 수 있습니다(아래). 서버·domain·data·지도·배포 파일, 서버 시험이 읽는 iOS 동승자 화면 본보기나 Gradle 설정이 바뀔 때만 실행되고, `deploy/lightsail`의 문서만 바뀌면 실행되지 않습니다 |
+
+배포는 `server.yml`이 테스트를 통과한 뒤 `deploy/lightsail/deploy.sh`로 합니다. 다음 두 경우에만 배포합니다.
+
+- `main`에 push되었고 저장소 변수 `WAY_CD_ENABLED`가 `true`일 때
+- `main`에서 손으로 실행(Run workflow)하면서 `deploy`를 체크했을 때. 이때는 `WAY_CD_ENABLED`를 보지 않습니다
+
+배포는 `production` 환경을 거칩니다. 저장소 Settings > Environments에서 `production`을 만들고 아래 값을 넣습니다.
+
+| 이름 | 종류 | 값 |
+|---|---|---|
+| `LIGHTSAIL_SSH_KEY` | Secret | Lightsail SSH 키(`.pem`) 파일 내용 전체 |
+| `LIGHTSAIL_HOST` | Secret | 서버 주소 `13.124.198.66`. `@`가 없으면 `ubuntu@`를 붙입니다 |
+| `LIGHTSAIL_KNOWN_HOSTS` | Secret | `ssh-keyscan -t ed25519 13.124.198.66` 출력. 맥의 `~/.ssh/known_hosts`에 있는 키와 같은지 보고 넣습니다. 이 키가 아닌 서버에는 붙지 않습니다 |
+| `WAY_DOMAIN` | Variable | `way.posktop.duckdns.org` |
+
+push 배포는 이 순서로 켭니다.
+
+1. 맥에서 `deploy.sh`를 한 번 실행해 `https://<WAY_DOMAIN>/api/health`가 열리는지 확인합니다.
+2. `main`에서 Run workflow를 누르고 `deploy`를 체크해 Actions에서도 배포되는지 봅니다.
+3. 저장소 Settings > Secrets and variables > Actions > Variables에 `WAY_CD_ENABLED`를 `true`로 넣습니다. `production` 환경이 아니라 저장소에 넣어야 합니다. 배포 job을 실행할지는 환경에 들어가기 전에 정하기 때문입니다.
+
+- 같은 환경에 Required reviewers와 Deployment branches(`main`)를 걸어 두면 배포 전에 승인을 받고, `main`이 아닌 브랜치는 배포하지 못합니다.
+- 손으로 실행하는 버튼(Run workflow)은 워크플로 파일이 기본 브랜치 `main`에 들어간 뒤에 보입니다. 그 전에는 PR과 push에서만 실행됩니다.
+- Lightsail 방화벽이 22번 포트를 특정 IP에만 열어 두었다면 GitHub 러너가 붙지 못합니다.
+- 배포하면 `way-server` 컨테이너가 새로 뜹니다. 서버는 픽업을 메모리에만 두어서, 그때 진행 중이던 픽업은 사라집니다.
+- Gradle 캐시는 MIT 라이선스인 `cache-provider: basic`을 씁니다. 캐시는 `develop`·`main`의 `android.yml`만 저장하고, PR과 `server.yml`은 읽기만 합니다.
 
 ### TMAP
 
