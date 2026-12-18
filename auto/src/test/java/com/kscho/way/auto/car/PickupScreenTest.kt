@@ -95,7 +95,7 @@ class PickupScreenTest {
     assertEquals(PickupPhase.WAITING, rig.coordinator.state.value?.phase)
     assertEquals(before + 1, controller.templatesReturned.size)
     assertEquals("픽업 위치에 도착했어요", lines()[0])
-    assertEquals("09:01:00 까지 기다려요", texts()[0])
+    assertEquals("09:01:00까지 기다려요", texts()[0])
     assertEquals(listOf("탑승 완료"), actions().map { it.label })
   }
 

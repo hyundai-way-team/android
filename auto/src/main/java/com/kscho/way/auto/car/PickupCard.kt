@@ -96,7 +96,7 @@ object PickupCards {
 
   private fun waiting(state: PickupState): PickupCard.Line {
     val until = (state.arrivedAtMillis ?: state.arrivalAtMillis) + PickupPolicy.WAIT_SECONDS * 1000L
-    return PickupCard.Line("픽업 위치에 도착했어요", "${WayFormat.clockWithSeconds(until)} 까지 기다려요")
+    return PickupCard.Line("픽업 위치에 도착했어요", "${WayFormat.clockWithSeconds(until)}까지 기다려요")
   }
 }
 

@@ -64,7 +64,7 @@ class PickupCardsTest {
   fun waiting_showsTheEndTimeOfTheWait_notACountdown() {
     val card = PickupCards.of(waiting)
 
-    assertEquals(PickupCard.Line("픽업 위치에 도착했어요", "09:10:00 까지 기다려요"), card.lines[0])
+    assertEquals(PickupCard.Line("픽업 위치에 도착했어요", "09:10:00까지 기다려요"), card.lines[0])
     assertEquals(listOf(PickupAction.BOARDED), card.actions)
     assertEquals(PickupAction.CANCEL, card.stripAction)
   }
