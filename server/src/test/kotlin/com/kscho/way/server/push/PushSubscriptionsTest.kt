@@ -19,6 +19,10 @@ class PushSubscriptionsTest {
 
     assertFalse(endpoints.allows("http://fcm.googleapis.com/fcm/send/abc"))
     assertFalse(endpoints.allows("https://fcm.googleapis.com:8443/fcm/send/abc"))
+    // 브라우저가 주지 않는 모양. 받으면 VAPID aud 가 푸시 서비스 출처와 달라진다
+    assertFalse(endpoints.allows("https://fcm.googleapis.com:443/fcm/send/abc"))
+    assertFalse(endpoints.allows("https://FCM.googleapis.com/fcm/send/abc"))
+    assertFalse(endpoints.allows("https://Web.Push.Apple.com/QGuQyavXutnMH"))
     assertFalse(endpoints.allows("https://user@fcm.googleapis.com/fcm/send/abc"))
     assertFalse(endpoints.allows("https://evil.example/fcm/send/abc"))
     assertFalse(endpoints.allows("https://push.apple.com.evil.example/x"))

@@ -31,16 +31,18 @@ class PushSubscription(val endpoint: String, val p256dh: ByteArray, val auth: By
 /**
  * 서버가 POST 할 푸시 서비스 주소 허용 목록. endpoint 는 로그인 없는 동승자 웹이 보내므로, 아무 주소나 받으면
  * 서버가 내부망이나 남의 서버에 요청을 보내게 된다(SSRF). 큰 브라우저의 푸시 서비스만, https 기본 포트로만 받는다.
+ * 브라우저가 주는 모양(소문자 호스트, 포트 없음)만 받는다. 대문자나 `:443` 이 붙으면 VAPID `aud`(WebPushSender.origin)가
+ * 푸시 서비스의 출처와 달라져 거절당한다.
  * [allowLoopback] 은 시험에서 이 컴퓨터 안의 가짜 푸시 서비스를 쓰려고 둔다.
  */
 class PushEndpoints(private val allowLoopback: Boolean = false) {
   fun allows(endpoint: String): Boolean {
     if (endpoint.length > MAX_LENGTH) return false
     val uri = runCatching { URI(endpoint) }.getOrNull() ?: return false
-    val host = uri.host?.lowercase() ?: return false
+    val host = uri.host ?: return false
     if (uri.rawUserInfo != null || uri.rawPath.isNullOrEmpty()) return false
     if (allowLoopback && (host == "127.0.0.1" || host == "localhost") && uri.scheme in setOf("http", "https")) return true
-    if (uri.scheme != "https" || (uri.port != -1 && uri.port != 443)) return false
+    if (uri.scheme != "https" || uri.port != -1 || host != host.lowercase()) return false
     return host in HOSTS || SUFFIXES.any { host.endsWith(it) && host.length > it.length }
   }
 
