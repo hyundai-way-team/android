@@ -22,7 +22,7 @@ class PickupCardsTest {
     val card = PickupCards.of(driving)
 
     assertEquals("서연 님 픽업", card.title)
-    assertEquals(PickupCard.Line("픽업 위치까지 약 10분", "09:10 도착 예정"), card.lines[0])
+    assertEquals(PickupCard.Line("픽업 위치로 가는 중", "약 10분 · 09:10 도착 예정"), card.lines[0])
     assertEquals(PickupCard.Line("서연 님", "아직 링크를 열지 않았어요"), card.lines[1])
     assertEquals("신촌 XX 빌라 골목 입구 앞", card.lines[2].title)
     assertEquals(listOf(PickupAction.ARRIVED, PickupAction.BOARDED), card.actions)
@@ -35,10 +35,30 @@ class PickupCardsTest {
   }
 
   @Test
+  fun withinAPhase_titleAndRowTitlesNeverChange_soEveryUpdateIsARefresh() {
+    val drivingStates =
+      listOf(
+        driving,
+        driving.copy(remainingSeconds = 1_234, arrivalAtMillis = AT_0900 + 1_234_000, carLocation = Fixtures.CAR),
+        driving.copy(remainingSeconds = 61, remainingMeters = 400, carLocation = Fixtures.ALLEY),
+        driving.copy(remainingSeconds = null),
+        driving.copy(passenger = PassengerStatus(linkOpened = true, sharing = LocationSharing.SHARING, late = true)),
+      )
+    val waitingStates = listOf(waiting, waiting.copy(callOffered = true), waiting.copy(passenger = PassengerStatus(linkOpened = true, sharing = LocationSharing.ENDED)))
+    val boardedStates = listOf(boarded, boarded.copy(destinationArrivalAtMillis = null), boarded.copy(nextCanceled = true))
+    val noDestination = boarded.copy(plan = Fixtures.plan(destination = null))
+    val boardedWithoutDestination = listOf(noDestination, noDestination.copy(nextCanceled = true))
+
+    listOf(drivingStates, waitingStates, boardedStates, boardedWithoutDestination).forEach { states ->
+      assertEquals(1, states.map { PickupCards.of(it).layout }.distinct().size)
+    }
+  }
+
+  @Test
   fun waiting_showsTheEndTimeOfTheWait_notACountdown() {
     val card = PickupCards.of(waiting)
 
-    assertEquals("09:10:00 까지 기다려요", card.lines[0].title)
+    assertEquals(PickupCard.Line("픽업 위치에 도착했어요", "09:10:00 까지 기다려요"), card.lines[0])
     assertEquals(listOf(PickupAction.BOARDED), card.actions)
     assertEquals(PickupAction.CANCEL, card.stripAction)
   }

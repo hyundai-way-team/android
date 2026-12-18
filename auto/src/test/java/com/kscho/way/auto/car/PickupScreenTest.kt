@@ -53,12 +53,15 @@ class PickupScreenTest {
 
   private fun lines() = template().pane.rows.map { it.title.toString() }
 
+  private fun texts() = template().pane.rows.map { it.texts.first().toString() }
+
   @Test
   fun driving_showsTheTrip_withArrivedAndBoarded_andCancelInTheStrip() {
     val t = template()
 
     assertEquals("서연 님 픽업", t.title.toString())
-    assertTrue(lines()[0], lines()[0].startsWith("픽업 위치까지 약 "))
+    assertEquals("픽업 위치로 가는 중", lines()[0])
+    assertTrue(texts()[0], texts()[0].startsWith("약 "))
     assertEquals("서연 님", lines()[1])
     assertEquals(listOf("도착했어요", "탑승 완료"), actions().map { it.label })
     assertEquals(Action.FLAG_PRIMARY, actions()[0].flags and Action.FLAG_PRIMARY)
@@ -74,7 +77,8 @@ class PickupScreenTest {
 
     assertEquals(PickupPhase.WAITING, rig.coordinator.state.value?.phase)
     assertEquals(before + 1, controller.templatesReturned.size)
-    assertEquals("09:01:00 까지 기다려요", lines()[0])
+    assertEquals("픽업 위치에 도착했어요", lines()[0])
+    assertEquals("09:01:00 까지 기다려요", texts()[0])
     assertEquals(listOf("탑승 완료"), actions().map { it.label })
   }
 

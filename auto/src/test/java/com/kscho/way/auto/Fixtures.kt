@@ -23,6 +23,8 @@ import com.kscho.way.domain.repository.restriction.StopRestrictionRepository
 import com.kscho.way.domain.repository.vehicle.VehicleProfileRepository
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -96,8 +98,13 @@ class FakePlaces : PlaceRepository {
 class FakeRestrictions(var zones: List<RestrictedZone> = emptyList()) : StopRestrictionRepository {
   var fail = false
 
-  override suspend fun zonesNear(location: LatLng, radiusMeters: Int): ApiState<List<RestrictedZone>> =
-    if (fail) ApiState.Fail(FailState(500, "정차 구간 서버 오류")) else ApiState.Success(zones)
+  var gate: CompletableDeferred<Unit>? = null
+
+  override suspend fun zonesNear(location: LatLng, radiusMeters: Int): ApiState<List<RestrictedZone>> {
+    yield()
+    gate?.await()
+    return if (fail) ApiState.Fail(FailState(500, "정차 구간 서버 오류")) else ApiState.Success(zones)
+  }
 }
 
 class FakeVehicles : VehicleProfileRepository {

@@ -24,6 +24,9 @@ data class PickupCard(
   val stripAction: PickupAction?,
 ) {
   data class Line(val title: String, val text: String)
+
+  val layout: Pair<String, List<String>>
+    get() = title to lines.map { it.title }
 }
 
 object PickupCards {
@@ -36,7 +39,7 @@ object PickupCards {
         PickupCard(
           phase = state.phase,
           title = "$name 님 픽업",
-          lines = listOf(remaining(state), passenger, point),
+          lines = listOf(driving(state), passenger, point),
           actions = listOf(PickupAction.ARRIVED, PickupAction.BOARDED),
           stripAction = PickupAction.CANCEL,
         )
@@ -80,15 +83,15 @@ object PickupCards {
     return if (status.late) "$base · 조금 늦는대요" else base
   }
 
-  private fun remaining(state: PickupState): PickupCard.Line {
+  private fun driving(state: PickupState): PickupCard.Line {
     val seconds = state.remainingSeconds
-    val title = if (seconds == null) "픽업 위치로 가는 중" else "픽업 위치까지 ${WayFormat.duration(seconds)}"
-    return PickupCard.Line(title, "${WayFormat.clock(state.arrivalAtMillis)} 도착 예정")
+    val eta = "${WayFormat.clock(state.arrivalAtMillis)} 도착 예정"
+    return PickupCard.Line("픽업 위치로 가는 중", if (seconds == null) eta else "${WayFormat.duration(seconds)} · $eta")
   }
 
   private fun waiting(state: PickupState): PickupCard.Line {
     val until = (state.arrivedAtMillis ?: state.arrivalAtMillis) + PickupPolicy.WAIT_SECONDS * 1000L
-    return PickupCard.Line("${WayFormat.clockWithSeconds(until)} 까지 기다려요", "픽업 위치에 도착했어요")
+    return PickupCard.Line("픽업 위치에 도착했어요", "${WayFormat.clockWithSeconds(until)} 까지 기다려요")
   }
 }
 

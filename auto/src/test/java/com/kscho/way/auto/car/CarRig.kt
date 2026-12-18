@@ -54,11 +54,13 @@ class CarRig(attachToCar: Boolean = true, demo: PickupCandidate? = null, needsLo
   val texts = mutableListOf<PendingText>()
   var started = 0
 
+  var here: LatLng? = Fixtures.CAR
   private val location =
     object : PhoneLocationSource {
-      override val last: LatLng = Fixtures.CAR
+      override val last: LatLng?
+        get() = here
 
-      override suspend fun current() = Fixtures.CAR
+      override suspend fun current() = here
     }
   val handoff = CarNavigationHandoff(app).also { if (attachToCar) it.attach(car) }
   private val navigator = PhoneNavigator(location, StraightLineRouteEstimator(), handoff, scope) { now }

@@ -7,6 +7,7 @@ import androidx.car.app.testing.ScreenController
 import androidx.lifecycle.Lifecycle
 import com.kscho.way.auto.Fixtures
 import com.kscho.way.auto.pickup.PickupCandidate
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -39,11 +40,13 @@ class ConfirmScreenTest {
   fun openPoint_showsPassengerPointVerdictAndEta_withStartAsTheOnlyPrimaryAction() {
     val (screen, _) = open()
 
-    val rows = screen.pane().rows.map { it.title.toString() }
-    assertEquals("서연 님", rows[0])
-    assertEquals("신촌 XX 빌라 골목 입구 앞", rows[1])
-    assertEquals("정차 금지 구간이 아니에요", rows[2])
-    assertTrue(rows[3], Regex("""약 \d+분 · \d\d:\d\d 도착 예정""").matches(rows[3]))
+    val rows = screen.pane().rows
+    assertEquals(listOf("서연 님", "픽업 위치", "정차 규제", "도착 예정"), rows.map { it.title.toString() })
+    assertEquals("신촌 XX 빌라 골목 입구 앞", rows[1].texts.single().toString())
+    assertEquals(listOf("정차 금지 구간이 아니에요", "도착 예정 시각 기준"), rows[2].texts.map { it.toString() })
+    val eta = rows[3].texts.map { it.toString() }
+    assertTrue(eta[0], Regex("""약 \d+분 · \d\d:\d\d 도착""").matches(eta[0]))
+    assertEquals("목적지 · 연세대학교 정문", eta[1])
     val start = screen.pane().actions.single()
     assertEquals("출발", start.label)
     assertEquals(Action.FLAG_PRIMARY, start.flags and Action.FLAG_PRIMARY)
@@ -78,8 +81,7 @@ class ConfirmScreenTest {
     val (screen, _) = open()
 
     val verdict = screen.pane().rows[2]
-    assertEquals("정차 금지 구간이라 출발할 수 없어요", verdict.title.toString())
-    assertEquals("신촌로 버스정류장 · 버스정류장 앞 10m 상시 정차 금지", verdict.texts.single().toString())
+    assertEquals(listOf("정차 금지 구간이라 출발할 수 없어요", "신촌로 버스정류장 · 버스정류장 앞 10m 상시 정차 금지"), verdict.texts.map { it.toString() })
     assertEquals(listOf("다시 확인"), screen.pane().actions.map { it.label })
     assertTrue(rig.car.startCarAppIntents.isEmpty())
   }
@@ -87,14 +89,24 @@ class ConfirmScreenTest {
   @Test
   fun failedCheck_offersARetry_thatCanThenStart() {
     rig.restrictions.fail = true
-    val (screen, _) = open()
-    assertEquals("정차 규제를 확인하지 못했어요", screen.pane().rows.single().title.toString())
+    val (screen, controller) = open()
+    assertEquals(listOf("확인하지 못했어요", "정차 구간 서버 오류"), screen.pane().rows[2].texts.map { it.toString() })
+    assertEquals(listOf("다시 확인"), screen.pane().actions.map { it.label })
 
     rig.restrictions.fail = false
+    val answer = CompletableDeferred<Unit>()
+    rig.restrictions.gate = answer
     screen.pane().actions.single().click()
     rig.idle()
 
+    val checking = controller.templatesReturned.last() as PaneTemplate
+    assertEquals(listOf("다시 확인하는 중…"), checking.pane.rows[2].texts.map { it.toString() })
+    assertTrue(checking.pane.actions.isEmpty())
+    answer.complete(Unit)
+    rig.idle()
+
     assertEquals(listOf("출발"), screen.pane().actions.map { it.label })
+    assertTrue(controller.templatesReturned.drop(1).none { (it as PaneTemplate).pane.isLoading })
   }
 
   @Test

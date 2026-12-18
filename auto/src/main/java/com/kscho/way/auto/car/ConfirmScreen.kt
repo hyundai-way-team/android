@@ -21,22 +21,25 @@ import kotlinx.coroutines.launch
 
 class ConfirmScreen(carContext: CarContext, private val deps: CarDependencies, private val candidate: PickupCandidate) : Screen(carContext) {
   private sealed interface Check {
-    data object Loading : Check
-
     data class Ready(val check: PickupPointCheck, val vehicle: MyVehicle) : Check
 
     data class Failed(val message: String) : Check
   }
 
-  private var check: Check = Check.Loading
-  private var starting = false
+  private enum class Busy {
+    CHECKING,
+    STARTING,
+  }
+
+  private var check: Check? = null
+  private var busy: Busy? = null
 
   init {
     load()
   }
 
   private fun load() {
-    check = Check.Loading
+    busy = Busy.CHECKING
     lifecycleScope.launch {
       check =
         try {
@@ -46,51 +49,54 @@ class ConfirmScreen(carContext: CarContext, private val deps: CarDependencies, p
           if (e is CancellationException) throw e
           Check.Failed(e.message ?: "잠시 뒤 다시 확인해 주세요")
         }
+      busy = null
       invalidate()
     }
   }
 
   private fun retry() {
+    if (busy != null) return
     load()
     invalidate()
   }
 
   @Suppress("DEPRECATION")
-  override fun onGetTemplate(): Template {
+  override fun onGetTemplate(): Template = PaneTemplate.Builder(pane()).setTitle(TITLE).setHeaderAction(Action.BACK).build()
+
+  private fun pane(): Pane {
+    val shown = check ?: return Pane.Builder().setLoading(true).build()
+    val ready = shown as? Check.Ready
+    val passenger = candidate.passenger
     val pane = Pane.Builder()
-    when (val c = check) {
-      Check.Loading -> pane.setLoading(true)
-      is Check.Failed -> {
-        pane.addRow(Row.Builder().setTitle("정차 규제를 확인하지 못했어요").addText(c.message).build())
-        pane.addAction(action("다시 확인", primary = true) { retry() })
-      }
-      is Check.Ready -> if (starting) pane.setLoading(true) else ready(pane, c)
+    pane.addRow(row("${passenger.callName} 님", passenger.displayMaskedPhone))
+    pane.addRow(row("픽업 위치", ready?.check?.point?.description?.title ?: candidate.pointTitle))
+    pane.addRow(row("정차 규제", *verdict(shown)))
+    val destination = candidate.destination?.let { "목적지 · ${it.name}" } ?: "목적지 없음"
+    val eta = ready?.check?.let { "${WayFormat.duration(it.route.durationSeconds)} · ${WayFormat.clock(it.arrivalAtMillis)} 도착" } ?: "정차 규제를 확인한 뒤 알려 드려요"
+    pane.addRow(row("도착 예정", eta, destination))
+    when {
+      busy != null -> Unit
+      ready != null && ready.check.canConfirm -> pane.addAction(action("출발") { start(ready) })
+      else -> pane.addAction(action("다시 확인") { retry() })
     }
-    return PaneTemplate.Builder(pane.build()).setTitle(TITLE).setHeaderAction(Action.BACK).build()
+    return pane.build()
   }
 
-  private fun ready(pane: Pane.Builder, ready: Check.Ready) {
-    val check = ready.check
-    val passenger = candidate.passenger
-    pane.addRow(Row.Builder().setTitle("${passenger.callName} 님").addText(passenger.displayMaskedPhone).build())
-    pane.addRow(Row.Builder().setTitle(check.point.description.title).addText("픽업 위치").build())
-    when (val restriction = check.restriction) {
-      StopRestriction.NotFound -> pane.addRow(Row.Builder().setTitle("정차 금지 구간이 아니에요").addText("도착 예정 시각 기준").build())
-      is StopRestriction.NoStopping ->
-        pane.addRow(Row.Builder().setTitle("정차 금지 구간이라 출발할 수 없어요").addText("${restriction.zone.name} · ${restriction.zone.rule}").build())
+  private fun verdict(shown: Check): Array<String> =
+    when {
+      busy == Busy.CHECKING -> arrayOf("다시 확인하는 중…")
+      shown is Check.Failed -> arrayOf("확인하지 못했어요", shown.message)
+      shown is Check.Ready ->
+        when (val restriction = shown.check.restriction) {
+          StopRestriction.NotFound -> arrayOf("정차 금지 구간이 아니에요", if (busy == Busy.STARTING) "출발하는 중…" else "도착 예정 시각 기준")
+          is StopRestriction.NoStopping -> arrayOf("정차 금지 구간이라 출발할 수 없어요", "${restriction.zone.name} · ${restriction.zone.rule}")
+        }
+      else -> emptyArray()
     }
-    val destination = candidate.destination?.let { "목적지 · ${it.name}" } ?: "목적지 없음"
-    pane.addRow(Row.Builder().setTitle("${WayFormat.duration(check.route.durationSeconds)} · ${WayFormat.clock(check.arrivalAtMillis)} 도착 예정").addText(destination).build())
-    if (check.canConfirm) {
-      pane.addAction(action("출발", primary = true) { start(ready) })
-    } else {
-      pane.addAction(action("다시 확인", primary = true) { retry() })
-    }
-  }
 
   private fun start(ready: Check.Ready) {
-    if (starting) return
-    starting = true
+    if (busy != null) return
+    busy = Busy.STARTING
     invalidate()
     val check = ready.check
     val plan = PickupPlan(candidate.passenger, candidate.place, check.point, check.restriction, check.route, ready.vehicle, candidate.destination)
@@ -99,7 +105,7 @@ class ConfirmScreen(carContext: CarContext, private val deps: CarDependencies, p
         deps.start(candidate, plan)
       } catch (e: Exception) {
         if (e is CancellationException) throw e
-        starting = false
+        busy = null
         toast("출발하지 못했어요. ${e.message ?: ""}".trim())
         invalidate()
         return@launch
@@ -112,8 +118,9 @@ class ConfirmScreen(carContext: CarContext, private val deps: CarDependencies, p
 
   private fun toast(text: String) = carContext.getCarService(AppManager::class.java).showToast(text, CarToast.LENGTH_LONG)
 
-  private fun action(title: String, primary: Boolean, onClick: () -> Unit): Action =
-    Action.Builder().setTitle(title).setOnClickListener(onClick).apply { if (primary) setFlags(Action.FLAG_PRIMARY) }.build()
+  private fun row(title: String, vararg texts: String): Row = Row.Builder().setTitle(title).apply { texts.forEach { addText(it) } }.build()
+
+  private fun action(title: String, onClick: () -> Unit): Action = Action.Builder().setTitle(title).setOnClickListener(onClick).setFlags(Action.FLAG_PRIMARY).build()
 
   private companion object {
     const val TITLE = "출발 확인"
