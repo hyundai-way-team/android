@@ -20,10 +20,11 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-26
-    timeout-minutes: 40
+    # x64 표준 러너. arm64 표준 러너(macos-26)는 자리가 모자라 15분 동안 잡히지 않고 취소되는 일이 있다
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     env:
-      # 로컬과 같은 Xcode 26.2(Swift 6.2.3). macos-26 기본값은 더 새 버전이다.
+      # 로컬과 같은 Xcode 26.2(Swift 6.2.3). macos-26-intel 기본값은 더 새 버전이다.
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
