@@ -46,4 +46,8 @@ tasks.named<JavaExec>("run") {
 
 tasks.withType<Test>().configureEach {
   systemProperty("way.mapDir", rootProject.file("app/src/main/assets/map").absolutePath)
+  // iPhone App Clip·앱(WayKit)이 읽는 동승자 화면 JSON 본보기. 서버가 내는 모양과 같은지 본다(PassengerViewFixtureTest)
+  val passengerFixtures = rootProject.file("ios/WayKit/Tests/WayPassengerTests/Fixtures")
+  systemProperty("way.passengerFixtures", passengerFixtures.absolutePath)
+  inputs.dir(passengerFixtures).withPropertyName("passengerFixtures").withPathSensitivity(PathSensitivity.RELATIVE)
 }
