@@ -4,6 +4,9 @@ import com.kscho.way.data.dto.LatLngDto
 import com.kscho.way.data.fake.FakeWayApi
 import com.kscho.way.server.kakao.KakaoLocal
 import com.kscho.way.server.pickup.PickupHub
+import com.kscho.way.server.route.CarRoutes
+import com.kscho.way.server.route.TmapAnswer
+import com.kscho.way.server.route.TmapRouteClient
 import com.kscho.way.server.sms.MacBrowserOpener
 import com.kscho.way.server.sms.MacMessagesRelay
 import com.kscho.way.server.sms.OutboxTextLog
@@ -40,6 +43,8 @@ import kotlinx.coroutines.SupervisorJob
  * - 운영: WAY_DEV_ROUTES=0 — 개발용 경로(/dev/sms 문자 사본 등)를 끈다. 상태 확인은 /api/health.
  * - 시연용 맥에서 동승자 화면: WAY_DEV_OPEN=1 — 출발 문자의 링크를 이 맥 기본 브라우저로 바로 연다(앱 이름을 주면 그 브라우저, 예: Google Chrome).
  *   링크가 localhost 라 맥 브라우저에선 실제 위치 공유도 된다.
+ * - 휴대폰 앱(Android Auto·iPhone) 도착 시간: TMAP_APP_KEY=<SK open API 앱 키> 면 TMAP 자동차 경로로 답한다(하루 상한 TMAP_DAILY_LIMIT, 기본 900).
+ *   없으면 공개 OSRM, 그것도 안 되면 직선 어림. 키는 실행 설정에만 둔다.
  */
 fun main() {
   val port = setting("way.port", "WAY_PORT")?.toIntOrNull() ?: 8080
@@ -62,6 +67,12 @@ fun main() {
     setting("way.kakaoRestKey", "KAKAO_REST_KEY")?.trim()?.takeIf { it.isNotEmpty() }?.let { key ->
       DesignatedZones(NoParkingRow.bundled(), RoadIndex.bundled(), KakaoLocal(key, log = { m -> println("[카카오] $m") }))
     }
+  // TMAP 자동차 경로: 휴대폰 앱의 도착 예정 시간. 키는 환경 변수로만 받고 로그에는 켜졌는지만 남긴다
+  val tmapLimit = setting("way.tmapDailyLimit", "TMAP_DAILY_LIMIT")?.trim()?.toIntOrNull() ?: TmapRouteClient.DAILY_LIMIT
+  val tmap =
+    setting("way.tmapAppKey", "TMAP_APP_KEY")?.trim()?.takeIf { it.isNotEmpty() }?.let { key ->
+      TmapRouteClient(key, dailyLimit = tmapLimit, log = { m -> println("[TMAP] $m") })
+    }
   val deps =
     createDeps(
       publicUrl,
@@ -75,6 +86,7 @@ fun main() {
       walkRoute = OsmWalkRoutes()::route,
       carRoute = OsmWalkRoutes(OsmWalkRoutes.CAR_BASE_URL)::route,
       designated = designated,
+      tmapRoute = tmap?.let { it::route },
     )
   println(
     """
@@ -87,6 +99,7 @@ fun main() {
     |  · https         ${tls?.let { "https://localhost:$tlsPort (아이폰 인증서: http://<이 맥 이름>.local:$port/dev/ca.mobileconfig)" } ?: "끔 — WAY_TLS_DIR 로 켠다"}
     |  · 실제 문자     ${relay?.let { "메시지 앱 → ${it.maskedNumber} (시연용)" } ?: "끔 — WAY_DEV_SMS_TO 로 켠다"}
     |  · 지정 금지구역 ${designated?.let { "켬 — 끝점은 카카오 로컬 API 로 실시간(수도권 ${it.size}곳)" } ?: "끔 — KAKAO_REST_KEY 로 켠다(버스정류장 10m 만)"}
+    |  · 차 도착 시간  ${tmap?.let { "TMAP 자동차 경로(하루 ${tmapLimit}건까지) → OSRM → 직선 어림" } ?: "TMAP 끔 — TMAP_APP_KEY 로 켠다(OSRM → 직선 어림)"}
     |  · 맥에서 열기   ${opener?.let { "출발 문자 링크를 이 맥 브라우저로 (시연용)" } ?: "끔 — WAY_DEV_OPEN=1 로 켠다"}
     |
     """
@@ -131,12 +144,16 @@ fun createDeps(
   devRoutes: Boolean = true,
   /** 동승자 → 픽업 위치 걷는 길(walk.OsmWalkRoutes — 무료 공개 보행 경로 서버) */
   walkRoute: (suspend (LatLngDto, LatLngDto) -> WalkAnswer)? = null,
-  /** 차 → 픽업 위치 차 길(같은 공개 OSRM 의 차 프로필) — 동승자 웹 파란 선 */
+  /** 차 → 픽업 위치 차 길(같은 공개 OSRM 의 차 프로필) — 동승자 웹 파란 선, 그리고 TMAP 다음의 휴대폰 앱 도착 시간 */
   carRoute: (suspend (LatLngDto, LatLngDto) -> WalkAnswer)? = null,
   /** 지정 주정차 금지구역(카카오 키가 있을 때) */
   designated: DesignatedZones? = null,
   /** 지정 금지구역 계산 IP 별 제한 */
   designatedGate: RateGate = RateGate(60, 60_000),
+  /** 휴대폰 앱의 차 길 거리·시간을 TMAP 에 묻기(키가 있을 때). 없으면 [carRoute](OSRM) → 직선 어림 */
+  tmapRoute: (suspend (LatLngDto, LatLngDto) -> TmapAnswer)? = null,
+  /** 차 길 물음 IP 별 제한 */
+  routeGate: RateGate = RateGate(60, 60_000),
 ): ServerDeps {
   // 시연 동네 데이터(장소 검색·역지오코딩·정차 금지 구간)는 앱 mock 과 같은 것을 쓴다. 지난 픽업 기록은 앱에 있다
   val places = FakeWayApi(scope, clock)
@@ -145,7 +162,20 @@ fun createDeps(
       opener?.onText(it)
     })
   val hub = PickupHub(clock, outbox, publicUrl, walkRoute = walkRoute, carRoute = carRoute, scope = scope)
-  return ServerDeps(hub, places, outbox, mapDir, webDir, caCert, designated = designated, designatedGate = designatedGate, devRoutes = devRoutes)
+  val carRoutes = CarRoutes(tmap = tmapRoute, osrm = carRoute, clock = clock)
+  return ServerDeps(
+    hub,
+    places,
+    outbox,
+    mapDir,
+    webDir,
+    caCert,
+    designated = designated,
+    designatedGate = designatedGate,
+    devRoutes = devRoutes,
+    carRoutes = carRoutes,
+    routeGate = routeGate,
+  )
 }
 
 private fun setting(property: String, env: String): String? = System.getProperty(property) ?: System.getenv(env)

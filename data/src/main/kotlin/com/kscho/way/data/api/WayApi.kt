@@ -5,6 +5,7 @@ import com.kscho.way.data.request.CompletePickupRequest
 import com.kscho.way.data.request.CreatePickupRequest
 import com.kscho.way.data.request.DriverStatusRequest
 import com.kscho.way.data.request.NotificationRequest
+import com.kscho.way.data.response.CarRouteResponse
 import com.kscho.way.data.response.CreatePickupResponse
 import com.kscho.way.data.response.LocationDescriptionResponse
 import com.kscho.way.data.response.PlaceResponse
@@ -28,6 +29,14 @@ interface WayApi {
     @Query("lng") lng: Double,
     @Query("radius") radiusMeters: Int,
   ): List<StopZoneResponse>
+
+  @GET("routes/car")
+  suspend fun carRoute(
+    @Query("fromLat") fromLat: Double,
+    @Query("fromLng") fromLng: Double,
+    @Query("toLat") toLat: Double,
+    @Query("toLng") toLng: Double,
+  ): CarRouteResponse
 
   @POST("pickups")
   suspend fun createPickup(@Body request: CreatePickupRequest): CreatePickupResponse

@@ -1,10 +1,12 @@
 package com.kscho.way.data.fake
 
+import com.kscho.way.data.navigation.PickupTrack
 import com.kscho.way.data.request.ArrivalRequest
 import com.kscho.way.data.request.CompletePickupRequest
 import com.kscho.way.data.request.CreatePickupRequest
 import com.kscho.way.data.request.NotificationRequest
 import com.kscho.way.data.request.NotificationType
+import com.kscho.way.data.response.CarRouteResponse
 import com.kscho.way.data.response.SharingWire
 import com.kscho.way.domain.model.geo.Geo
 import java.time.LocalDateTime
@@ -58,6 +60,15 @@ class FakeWayApiTest {
     assertEquals(listOf("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"), curb.days)
     assertEquals(7 * 60, curb.startMinute)
     assertEquals(22 * 60, curb.endMinute)
+  }
+
+  @Test
+  fun carRoute_answersWithTheStraightLineGuess_likeTheServerWithoutTmapOrOsrm() = runTest {
+    val from = FakeWorld.CAR_START
+    val to = FakeWorld.VILLA_ALLEY_ENTRANCE
+    val route = api().carRoute(from.latitude, from.longitude, to.latitude, to.longitude)
+    val guess = PickupTrack.progress(from, to, trip = null, now = 0L)!!
+    assertEquals(CarRouteResponse(guess.remainingMeters, guess.remainingSeconds, CarRouteResponse.ESTIMATE), route)
   }
 
   @Test
