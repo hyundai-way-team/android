@@ -1,0 +1,134 @@
+# :server 테스트(CI)와 Lightsail 배포(CD).
+# 배포는 main 에 push 될 때와 main 에서 손으로 실행할 때만, production 환경을 거쳐 deploy/lightsail/deploy.sh 로 한다.
+name: server
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths: &server_paths
+      - 'server/**'
+      - 'domain/**'
+      - 'data/src/**'
+      - 'data/*.gradle.kts'
+      # 서버 테스트가 읽고 배포 묶음에도 들어가는 지도
+      - 'app/src/main/assets/map/**'
+      - 'deploy/lightsail/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - '.github/workflows/server.yml'
+  push:
+    branches: [develop, main]
+    paths: *server_paths
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'main 에서 실행하면 테스트 뒤 Lightsail 에 배포'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  # PR 실행만 끊는다. main 실행은 배포 중일 수 있어 끊지 않고 차례로 돈다
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: server test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # android.yml 과 캐시 키가 같다. 서버만 받은 작은 캐시로 덮지 않도록 읽기만 한다
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: true
+
+      - name: 서버 테스트
+        run: ./gradlew :server:test
+
+      - name: 테스트 보고서 올리기
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-test-reports
+          path: |
+            server/build/reports/tests/
+            server/build/test-results/
+          retention-days: 7
+
+  deploy:
+    name: deploy (Lightsail)
+    needs: test
+    # PR 이나 다른 브랜치에서 손으로 실행해도 배포하지 않는다. production 환경의 브랜치 규칙(main)이 한 번 더 막는다
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.deploy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://${{ vars.WAY_DOMAIN }}
+    concurrency:
+      group: server-deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: true
+
+      - name: 배포 값 확인과 SSH 키 준비
+        env:
+          SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.LIGHTSAIL_KNOWN_HOSTS }}
+          SSH_HOST: ${{ secrets.LIGHTSAIL_HOST || vars.LIGHTSAIL_HOST }}
+          DOMAIN: ${{ vars.WAY_DOMAIN }}
+        run: |
+          missing=""
+          [ -n "$SSH_KEY" ] || missing="$missing LIGHTSAIL_SSH_KEY"
+          [ -n "$KNOWN_HOSTS" ] || missing="$missing LIGHTSAIL_KNOWN_HOSTS"
+          [ -n "$SSH_HOST" ] || missing="$missing LIGHTSAIL_HOST"
+          [ -n "$DOMAIN" ] || missing="$missing WAY_DOMAIN(변수)"
+          if [ -n "$missing" ]; then
+            echo "::error::production 환경에 값이 없습니다:$missing (README 'CI/CD')"
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/lightsail.pem"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+
+      # 맥에서 손으로 올릴 때와 같은 스크립트. known_hosts 를 넘기면 그 호스트 키만 믿는다
+      - name: Lightsail 에 배포
+        env:
+          WAY_DOMAIN: ${{ vars.WAY_DOMAIN }}
+          LIGHTSAIL_HOST: ${{ secrets.LIGHTSAIL_HOST || vars.LIGHTSAIL_HOST }}
+          WAY_SSH_KEY: ${{ runner.temp }}/lightsail.pem
+          WAY_SSH_KNOWN_HOSTS: ${{ runner.temp }}/known_hosts
+        run: |
+          case "$LIGHTSAIL_HOST" in
+            *@*) WAY_SSH_HOST="$LIGHTSAIL_HOST" ;;
+            *) WAY_SSH_HOST="ubuntu@$LIGHTSAIL_HOST" ;;
+          esac
+          export WAY_SSH_HOST
+          bash deploy/lightsail/deploy.sh
+
+      - name: SSH 키 지우기
+        if: always()
+        run: rm -f "$RUNNER_TEMP/lightsail.pem" "$RUNNER_TEMP/known_hosts"
