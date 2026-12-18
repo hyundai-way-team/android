@@ -1,6 +1,7 @@
 package com.kscho.way.data.phone.navigation
 
 import com.kscho.way.data.phone.location.PhoneLocationSource
+import com.kscho.way.data.response.CarRouteResponse
 import com.kscho.way.domain.model.geo.LatLng
 import com.kscho.way.domain.model.route.NavEvent
 import com.kscho.way.domain.model.route.RoutePreview
@@ -108,6 +109,29 @@ class PhoneNavigatorTest {
 
     advanceTimeBy(3_000)
     assertEquals(2, estimator.calls)
+  }
+
+  @Test
+  fun serverEstimate_isAskedOncePerMinute_andScaledInBetween() = runTest {
+    var calls = 0
+    val estimator =
+      ServerRouteEstimator({ _, _ ->
+        calls++
+        CarRouteResponse(2_000, 300, CarRouteResponse.TMAP)
+      })
+    val navigator = navigator(FakeLocation(far, far, far, far, half), estimator)
+    val events = eventsOf(navigator)
+    navigator.startGuidance(pickup, "픽업 위치", "")
+    runCurrent()
+    assertEquals(1, calls)
+    assertEquals(2_000, (events.last() as NavEvent.Progress).remainingMeters)
+
+    advanceTimeBy(57_001)
+    assertEquals(1, calls)
+    assertNear(1_000, (events.last() as NavEvent.Progress).remainingMeters, 5)
+
+    advanceTimeBy(3_000)
+    assertEquals(2, calls)
   }
 
   @Test

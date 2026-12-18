@@ -62,7 +62,7 @@ class PhoneNavigator(
         var tripAt = 0L
         while (isActive) {
           val here = location.current()
-          if (here != null && (trip == null || clock() - tripAt >= PickupTrack.TRIP_REFRESH_MILLIS)) {
+          if (here != null && (trip == null || clock() - tripAt >= estimator.refreshMillis)) {
             estimate(here, destination)?.let {
               trip = PickupTrack.Trip(it.distanceMeters, it.durationSeconds, here)
               tripAt = clock()
