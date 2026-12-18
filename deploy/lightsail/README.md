@@ -54,6 +54,7 @@ WAY_DOMAIN=way.posktop.duckdns.org bash deploy/lightsail/deploy.sh
 
 키가 있으면 Android Auto·iPhone 앱이 묻는 `/api/routes/car`(차 → 픽업 위치 거리·시간)를 TMAP 자동차 경로로 답한다. 없으면 공개 OSRM, 그것도 안 되면 직선 어림.
 Free 요금제는 자동차 경로가 하루 1,000건이라, 서버가 하루 900건(`TMAP_DAILY_LIMIT`)까지만 TMAP 에 묻고 같은 물음은 60초 동안 기억한다.
+하루 몫은 하루 동안 고르게 다시 차서 한꺼번에는 60번까지만 쓰고, 접속 IP 하나는 1분에 10번까지, 한국 밖 좌표는 묻지 않는다.
 
 1. [SK open API](https://openapi.sk.com) 가입 → TMAP 상품(Free) 구매 → 앱 키(appKey). 휴대폰 앱에 넣는 키와 따로 받는다.
 2. 서버에만 넣는다. 카카오 키와 같은 방법으로 `~/way/tmap.env` 에 쓰고 컨테이너를 다시 띄운다:
