@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -110,7 +111,26 @@ private fun ActivePickup(state: PickupState, pending: PendingText?, sendText: (P
       Text("동승자에게 아직 링크 문자를 보내지 않았다면, 차를 세운 뒤 보내 주세요.", style = MaterialTheme.typography.bodySmall)
       Button(onClick = { sendText(pending) }, modifier = Modifier.fillMaxWidth()) { Text("링크 문자 보내기") }
     }
-    if (!state.isBoarded) OutlinedButton(onClick = cancel, modifier = Modifier.fillMaxWidth()) { Text("픽업 취소") }
+    var asking by remember { mutableStateOf(false) }
+    if (!state.isBoarded) OutlinedButton(onClick = { asking = true }, modifier = Modifier.fillMaxWidth()) { Text("픽업 취소") }
+    if (asking) {
+      AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("$name 님 픽업을 취소할까요?") },
+        text = { Text("동승자에게 보낸 링크도 닫혀요.") },
+        confirmButton = {
+          TextButton(
+            onClick = {
+              asking = false
+              cancel()
+            }
+          ) {
+            Text("취소하기")
+          }
+        },
+        dismissButton = { TextButton(onClick = { asking = false }) { Text("계속 픽업") } },
+      )
+    }
   }
 }
 
@@ -119,7 +139,7 @@ private fun Prepared(candidate: PickupCandidate, clear: () -> Unit) {
   Section("차 화면에 올려 둔 픽업") {
     Text("${candidate.passenger.callName} 님 · ${candidate.pointTitle}")
     candidate.destination?.let { Text("목적지 · ${it.name}", style = MaterialTheme.typography.bodySmall) }
-    Text("Android Auto 화면의 WAY 첫 줄에서 고르면 출발해요.", style = MaterialTheme.typography.bodySmall)
+    Text("Android Auto 화면의 WAY 첫 줄에서 고르면 출발 확인 화면이 열려요.", style = MaterialTheme.typography.bodySmall)
     TextButton(onClick = clear) { Text("지우기") }
   }
 }

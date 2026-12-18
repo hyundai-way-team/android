@@ -73,7 +73,7 @@ class HomeScreenTest {
     val (_, rows) = show()
     rows.single().click()
 
-    assertEquals("서연 님 픽업 중", rows.single().title.toString())
+    assertEquals("서연 님 픽업", rows.single().title.toString())
     assertTrue(rig.screens.screensPushed.last() is PickupScreen)
   }
 

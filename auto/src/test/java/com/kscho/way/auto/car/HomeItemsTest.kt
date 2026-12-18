@@ -33,7 +33,7 @@ class HomeItemsTest {
 
     val items = HomeItems.of(active, prepared, null, recent, needsLocation = false)
 
-    assertEquals(listOf(HomeItem.Active("서연 님 픽업 중", "픽업 위치로 가는 중")), items)
+    assertEquals(listOf(HomeItem.Active("서연 님 픽업", "픽업 위치로 가는 중")), items)
   }
 
   @Test

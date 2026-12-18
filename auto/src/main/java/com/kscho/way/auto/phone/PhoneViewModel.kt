@@ -1,6 +1,7 @@
 package com.kscho.way.auto.phone
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kscho.way.auto.WayAutoApp
@@ -10,6 +11,7 @@ import com.kscho.way.domain.model.pickup.PickupPointCheck
 import com.kscho.way.domain.model.place.Place
 import com.kscho.way.domain.model.vehicle.MyVehicle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class PrepareState(
   val passenger: Contact? = null,
@@ -32,6 +35,11 @@ data class PrepareState(
 ) {
   val canSave: Boolean
     get() = passenger != null && place != null
+
+  fun typing(query: String): PrepareState =
+    if (place != null && query == place.name) copy(query = query) else copy(query = query, place = null, check = null, checkError = null, checking = false)
+
+  fun typingDestination(query: String): PrepareState = copy(destinationQuery = query, destination = destination?.takeIf { it.name == query })
 }
 
 class PhoneViewModel(app: Application) : AndroidViewModel(app) {
@@ -49,12 +57,17 @@ class PhoneViewModel(app: Application) : AndroidViewModel(app) {
   private var destinationSearch: Job? = null
   private var checking: Job? = null
 
-  fun pickPassenger(contact: Contact?) {
-    if (contact != null) _prepare.update { it.copy(passenger = contact) }
+  fun pickPassenger(picked: Uri?) {
+    picked ?: return
+    viewModelScope.launch {
+      val contact = withContext(Dispatchers.IO) { PickPhoneContact.read(getApplication<Application>().contentResolver, picked) } ?: return@launch
+      _prepare.update { it.copy(passenger = contact) }
+    }
   }
 
   fun searchPlace(query: String) {
-    _prepare.update { it.copy(query = query) }
+    _prepare.update { it.typing(query) }
+    if (_prepare.value.place == null) checking?.cancel()
     search?.cancel()
     search = viewModelScope.launch {
       delay(SEARCH_DEBOUNCE_MILLIS)
@@ -69,16 +82,16 @@ class PhoneViewModel(app: Application) : AndroidViewModel(app) {
     checking = viewModelScope.launch {
       try {
         val check = graph.checkPickupPoint(place.location, place)
-        _prepare.update { it.copy(check = check, checking = false) }
+        _prepare.update { if (it.place == place) it.copy(check = check, checking = false) else it }
       } catch (e: Exception) {
         if (e is CancellationException) throw e
-        _prepare.update { it.copy(checkError = e.message ?: "정차 규제를 확인하지 못했어요", checking = false) }
+        _prepare.update { if (it.place == place) it.copy(checkError = e.message ?: "정차 규제를 확인하지 못했어요", checking = false) else it }
       }
     }
   }
 
   fun searchDestination(query: String) {
-    _prepare.update { it.copy(destinationQuery = query, destination = if (query.isBlank()) null else it.destination) }
+    _prepare.update { it.typingDestination(query) }
     destinationSearch?.cancel()
     destinationSearch = viewModelScope.launch {
       delay(SEARCH_DEBOUNCE_MILLIS)

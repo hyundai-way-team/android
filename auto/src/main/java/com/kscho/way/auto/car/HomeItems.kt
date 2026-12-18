@@ -40,7 +40,7 @@ object HomeItems {
     if (needsLocation) items += HomeItem.LocationPermission
     if (needsVehicle && active == null) items += HomeItem.VehicleMissing
     if (active != null) {
-      items += HomeItem.Active("${active.plan.passenger.callName} 님 픽업 중", phase(active.phase))
+      items += HomeItem.Active("${active.plan.passenger.callName} 님 픽업", phase(active.phase))
       return items
     }
     prepared?.let { items += start(it, "휴대폰에서 준비한 픽업" + (it.destination?.let { d -> " · 목적지 ${d.name}" } ?: "")) }
@@ -55,6 +55,6 @@ object HomeItems {
     when (phase) {
       PickupPhase.DRIVING -> "픽업 위치로 가는 중"
       PickupPhase.WAITING -> "픽업 위치에서 기다리는 중"
-      PickupPhase.BOARDED -> "탑승 완료"
+      PickupPhase.BOARDED -> "탑승했어요"
     }
 }
