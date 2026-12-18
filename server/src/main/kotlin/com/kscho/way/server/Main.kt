@@ -2,6 +2,7 @@ package com.kscho.way.server
 
 import com.kscho.way.data.dto.LatLngDto
 import com.kscho.way.data.fake.FakeWayApi
+import com.kscho.way.server.apple.AppleAppSite
 import com.kscho.way.server.kakao.KakaoLocal
 import com.kscho.way.server.pickup.PickupHub
 import com.kscho.way.server.push.PushEndpoints
@@ -51,6 +52,8 @@ import kotlinx.coroutines.SupervisorJob
  *   없으면 공개 OSRM, 그것도 안 되면 직선 어림. 키는 실행 설정에만 둔다.
  * - 동승자 '도착 알림 받기'(웹 푸시): WAY_VAPID_PUBLIC_KEY · WAY_VAPID_PRIVATE_KEY · WAY_VAPID_SUBJECT. 키 쌍은 `server vapid-keys` 로 만든다
  *   (`./gradlew :server:run --args=vapid-keys`). 없으면 웹이 버튼을 숨긴다.
+ * - iPhone 동승자 App Clip·앱: WAY_APPLE_APPCLIP_IDS · WAY_APPLE_APP_IDS(/.well-known/apple-app-site-association),
+ *   WAY_APPLE_APP_STORE_ID · WAY_APPLE_APPCLIP_BUNDLE_ID(동승자 페이지 Smart App Banner). 없으면 끈다.
  */
 fun main(args: Array<String>) {
   if (args.firstOrNull() == "vapid-keys") {
@@ -94,6 +97,14 @@ fun main(args: Array<String>) {
       }
       .onFailure { println("[웹 푸시] 끔 — ${it.message}") }
       .getOrNull()
+  val apple =
+    AppleAppSite.from(
+      setting("way.appleAppClipIds", "WAY_APPLE_APPCLIP_IDS"),
+      setting("way.appleAppIds", "WAY_APPLE_APP_IDS"),
+      setting("way.appleAppStoreId", "WAY_APPLE_APP_STORE_ID"),
+      setting("way.appleAppClipBundleId", "WAY_APPLE_APPCLIP_BUNDLE_ID"),
+      log = { m -> println("[App Clip] $m") },
+    )
   val deps =
     createDeps(
       publicUrl,
@@ -109,6 +120,7 @@ fun main(args: Array<String>) {
       designated = designated,
       tmapRoute = tmap?.let { it::route },
       vapid = vapid,
+      apple = apple,
     )
   println(
     """
@@ -124,6 +136,7 @@ fun main(args: Array<String>) {
     |  · 차 도착 시간  ${tmap?.let { "TMAP 자동차 경로(하루 ${tmapLimit}건까지) → OSRM → 직선 어림" } ?: "TMAP 끔 — TMAP_APP_KEY 로 켠다(OSRM → 직선 어림)"}
     |  · 맥에서 열기   ${opener?.let { "출발 문자 링크를 이 맥 브라우저로 (시연용)" } ?: "끔 — WAY_DEV_OPEN=1 로 켠다"}
     |  · 도착 알림     ${if (vapid != null) "웹 푸시 켬(곧 도착·도착·도착 시간 변경)" else "끔 — WAY_VAPID_* 로 켠다(server vapid-keys)"}
+    |  · App Clip      ${if (apple.hasAssociation) "apple-app-site-association 켬(App Clip ${apple.appClipIds.size} · 앱 ${apple.appIds.size})" else "끔 — WAY_APPLE_APPCLIP_IDS·WAY_APPLE_APP_IDS 로 켠다"}${apple.bannerMeta()?.let { " · Smart App Banner 켬" } ?: ""}
     |
     """
       .trimMargin()
@@ -181,6 +194,8 @@ fun createDeps(
   vapid: VapidConfig? = null,
   /** 웹 푸시를 보낼 수 있는 푸시 서비스 주소(SSRF 막기). 시험만 이 컴퓨터 주소를 연다 */
   pushEndpoints: PushEndpoints = PushEndpoints(),
+  /** App Clip·유니버설 링크 연결과 Smart App Banner */
+  apple: AppleAppSite = AppleAppSite(),
 ): ServerDeps {
   // 시연 동네 데이터(장소 검색·역지오코딩·정차 금지 구간)는 앱 mock 과 같은 것을 쓴다. 지난 픽업 기록은 앱에 있다
   val places = FakeWayApi(scope, clock)
@@ -204,6 +219,7 @@ fun createDeps(
     carRoutes = carRoutes,
     routeGate = routeGate,
     push = push,
+    apple = apple,
   )
 }
 

@@ -7,6 +7,7 @@ import com.kscho.way.data.request.CompletePickupRequest
 import com.kscho.way.data.request.CreatePickupRequest
 import com.kscho.way.data.request.DriverStatusRequest
 import com.kscho.way.data.request.NotificationRequest
+import com.kscho.way.server.apple.AppleAppSite
 import com.kscho.way.server.pickup.PassengerLocationRequest
 import com.kscho.way.server.pickup.PickupError
 import com.kscho.way.server.pickup.PickupHub
@@ -86,6 +87,8 @@ class ServerDeps(
   val routeGate: RateGate = RateGate(ROUTE_PER_IP_PER_MINUTE, 60_000),
   /** 동승자 '도착 알림 받기'(웹 푸시). 서버 키(WAY_VAPID_*)가 없으면 null — 웹은 버튼을 숨긴다. */
   val push: WebPushService? = null,
+  /** iPhone 동승자 App Clip·앱 연결(AASA)과 Smart App Banner. 값이 없으면 끈다. */
+  val apple: AppleAppSite = AppleAppSite(),
 )
 
 /** 휴대폰은 주행 중 1분에 한 번, 출발 확인 때 한 번 더 묻는다. 통신사 NAT 뒤 여러 대를 생각해 조금 넉넉히 둔다. */
@@ -150,10 +153,15 @@ fun Application.wayModule(deps: ServerDeps) {
       if (deps.devRoutes) get("/dev/sms") { call.respond(deps.outbox.messages.value) }
     }
 
-    // 동승자 웹 — 링크마다 같은 페이지, 토큰은 주소에서 읽는다
-    get("/p/{token}") { call.respondPage(deps.webDir, "index.html") }
+    // 동승자 웹 — 링크마다 같은 페이지, 토큰은 주소에서 읽는다. App Clip 이 있으면 Smart App Banner 를 끼운다
+    get("/p/{token}") { call.respondPage(deps.webDir, "index.html", deps.apple::withBanner) }
     // 웹 푸시 서비스 워커. 범위가 /p/ 를 덮도록 맨 위에 둔다(/web/sw.js 면 범위가 /web/ 로 좁아진다)
     get("/sw.js") { call.respondWebFile(deps.webDir, "sw.js", ContentType.Text.JavaScript) }
+    // App Clip·유니버설 링크 연결 파일. Apple 은 리다이렉트 없이 https 로 받아야 한다
+    get("/.well-known/apple-app-site-association") {
+      if (!deps.apple.hasAssociation) return@get call.respond(HttpStatusCode.NotFound)
+      call.respondText(deps.apple.association().toString(), ContentType.Application.Json)
+    }
     if (deps.webDir != null) staticFiles("/web", deps.webDir) else staticResources("/web", "web")
     deps.mapDir?.let { staticFiles("/map", it) }
 
