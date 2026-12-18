@@ -1,7 +1,8 @@
 package com.kscho.way.data.navigation
 
 import com.kscho.way.domain.model.geo.LatLng
-import java.util.Locale
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 object TmapLinks {
   const val PACKAGE = "com.skt.tmap.ku"
@@ -24,7 +25,7 @@ object TmapLinks {
   fun phoneRoute(appKey: String, name: String, destination: LatLng): String =
     if (appKey.isBlank()) unofficialScheme(name, destination) else appRoute(appKey.trim(), name, destination)
 
-  fun coordinate(value: Double): String = String.format(Locale.ROOT, "%.6f", value)
+  fun coordinate(value: Double): String = BigDecimal(value).setScale(6, RoundingMode.HALF_EVEN).toPlainString()
 
   fun encode(text: String): String {
     val out = StringBuilder()

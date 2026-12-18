@@ -44,6 +44,8 @@ class TmapLinksTest {
       Locale.setDefault(Locale.GERMANY)
       assertEquals("126.942000", TmapLinks.coordinate(126.942))
       assertEquals("-33.123457", TmapLinks.coordinate(-33.1234567))
+      assertEquals("126.000000", TmapLinks.coordinate(126.0000005))
+      assertEquals("0.007812", TmapLinks.coordinate(0.0078125))
     } finally {
       Locale.setDefault(before)
     }
