@@ -9,6 +9,7 @@ import com.kscho.way.data.request.CreatePickupRequest
 import com.kscho.way.data.request.DriverStatusRequest
 import com.kscho.way.data.request.NotificationRequest
 import com.kscho.way.data.request.NotificationType
+import com.kscho.way.data.response.CarRouteResponse
 import com.kscho.way.data.response.CreatePickupResponse
 import com.kscho.way.data.response.LocationDescriptionResponse
 import com.kscho.way.data.response.PassengerStatusResponse
@@ -110,6 +111,9 @@ class FakeWayApi(
     val c = LatLng(lat, lng)
     return FakeWorld.zones.filter { z -> Geo.distanceToPathMeters(c, z.path) <= radiusMeters }.map { it.dto() }
   }
+
+  override suspend fun carRoute(fromLat: Double, fromLng: Double, toLat: Double, toLng: Double): CarRouteResponse =
+    CarRouteResponse.estimate(LatLngDto(fromLat, fromLng), LatLngDto(toLat, toLng))
 
   override suspend fun createPickup(request: CreatePickupRequest): CreatePickupResponse {
     val n = counter.incrementAndGet()

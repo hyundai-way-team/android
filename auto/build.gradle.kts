@@ -15,6 +15,9 @@ fun wayProperty(name: String): Provider<String> = providers.gradleProperty(name)
 
 val serverUrl = wayProperty("way.serverUrl").getOrElse("https://way.posktop.duckdns.org")
 val demo = wayProperty("way.demo").map(String::toBoolean).getOrElse(false)
+val tmapAppKey = wayProperty("tmap.appKey").getOrElse("")
+
+fun javaString(text: String): String = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
   namespace = "com.kscho.way.auto"
@@ -28,6 +31,7 @@ android {
     versionName = "1.0"
     buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
     buildConfigField("boolean", "DEMO", demo.toString())
+    buildConfigField("String", "TMAP_APP_KEY", javaString(tmapAppKey))
   }
 
   buildTypes {

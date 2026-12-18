@@ -5,6 +5,7 @@ import android.util.Log
 import com.kscho.way.auto.car.CarDependencies
 import com.kscho.way.auto.car.CarLocation
 import com.kscho.way.auto.car.CarNavigationHandoff
+import com.kscho.way.auto.phone.TmapLauncher
 import com.kscho.way.auto.pickup.PickupCandidate
 import com.kscho.way.auto.pickup.PickupLocationService
 import com.kscho.way.auto.pickup.PreparedPickupStore
@@ -25,7 +26,7 @@ import com.kscho.way.data.phone.location.LocationManagerSource
 import com.kscho.way.data.phone.messaging.PhoneMessenger
 import com.kscho.way.data.phone.messaging.TextNotification
 import com.kscho.way.data.phone.navigation.PhoneNavigator
-import com.kscho.way.data.phone.navigation.StraightLineRouteEstimator
+import com.kscho.way.data.phone.navigation.ServerRouteEstimator
 import com.kscho.way.data.phone.vehicle.PhoneVehicleProfileRepository
 import com.kscho.way.data.repository.history.PickupHistoryRepositoryImpl
 import com.kscho.way.data.repository.pickup.PickupRepositoryImpl
@@ -46,7 +47,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-data class AutoConfig(val serverUrl: String, val demo: Boolean)
+data class AutoConfig(val serverUrl: String, val demo: Boolean, val tmapAppKey: String = "")
 
 class AutoGraph(private val app: Application, val config: AutoConfig) {
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -61,7 +62,8 @@ class AutoGraph(private val app: Application, val config: AutoConfig) {
   val location = CarLocation(phoneLocation)
   val handoff = CarNavigationHandoff(app)
   private val navigator: Navigator =
-    if (config.demo) SimulatedNavigator(scope, clock) else PhoneNavigator(location, StraightLineRouteEstimator(), handoff, scope, clock)
+    if (config.demo) SimulatedNavigator(scope, clock) else PhoneNavigator(location, ServerRouteEstimator(api), handoff, scope, clock)
+  val tmap = TmapLauncher(app, config.tmapAppKey)
 
   val messenger = PhoneMessenger(TextNotification(app), log = { Log.i("WayText", it) })
   val vehicles = PhoneVehicleProfileRepository(app, fallback = if (config.demo) PhoneVehicleProfileRepository.DEMO else null)

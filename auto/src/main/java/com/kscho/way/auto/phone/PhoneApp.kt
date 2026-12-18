@@ -46,7 +46,7 @@ import com.kscho.way.domain.pickup.PickupState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PhoneApp(viewModel: PhoneViewModel, granted: (String) -> Boolean, sendText: (PendingText) -> Unit) {
+fun PhoneApp(viewModel: PhoneViewModel, granted: (String) -> Boolean, sendText: (PendingText) -> Unit, openTmap: (TmapTarget) -> Unit) {
   MaterialTheme {
     Scaffold(topBar = { TopAppBar(title = { Text("WAY 픽업") }) }) { padding ->
       Column(
@@ -56,9 +56,9 @@ fun PhoneApp(viewModel: PhoneViewModel, granted: (String) -> Boolean, sendText: 
         Permissions(granted)
         val state by viewModel.coordinator.state.collectAsStateWithLifecycle()
         val pending by viewModel.pendingText.collectAsStateWithLifecycle()
-        state?.let { ActivePickup(it, pending, sendText, viewModel::cancelPickup) }
+        state?.let { ActivePickup(it, pending, sendText, openTmap, viewModel::cancelPickup) }
         val prepared by viewModel.prepared.collectAsStateWithLifecycle()
-        prepared?.let { Prepared(it, viewModel::clearPrepared) }
+        prepared?.let { Prepared(it, openTmap, viewModel::clearPrepared) }
         if (state == null) Prepare(viewModel)
         val vehicle by viewModel.vehicle.collectAsStateWithLifecycle()
         Vehicle(vehicle, viewModel::saveVehicle)
@@ -95,7 +95,7 @@ private fun Permissions(granted: (String) -> Boolean) {
 }
 
 @Composable
-private fun ActivePickup(state: PickupState, pending: PendingText?, sendText: (PendingText) -> Unit, cancel: () -> Unit) {
+private fun ActivePickup(state: PickupState, pending: PendingText?, sendText: (PendingText) -> Unit, openTmap: (TmapTarget) -> Unit, cancel: () -> Unit) {
   val name = state.plan.passenger.callName
   Section("$name 님 픽업 중") {
     Text(
@@ -111,6 +111,7 @@ private fun ActivePickup(state: PickupState, pending: PendingText?, sendText: (P
       Text("동승자에게 아직 링크 문자를 보내지 않았다면, 차를 세운 뒤 보내 주세요.", style = MaterialTheme.typography.bodySmall)
       Button(onClick = { sendText(pending) }, modifier = Modifier.fillMaxWidth()) { Text("링크 문자 보내기") }
     }
+    TmapTarget.of(state)?.let { target -> OutlinedButton(onClick = { openTmap(target) }, modifier = Modifier.fillMaxWidth()) { Text("TMAP으로 안내") } }
     var asking by remember { mutableStateOf(false) }
     if (!state.isBoarded) OutlinedButton(onClick = { asking = true }, modifier = Modifier.fillMaxWidth()) { Text("픽업 취소") }
     if (asking) {
@@ -135,11 +136,13 @@ private fun ActivePickup(state: PickupState, pending: PendingText?, sendText: (P
 }
 
 @Composable
-private fun Prepared(candidate: PickupCandidate, clear: () -> Unit) {
+private fun Prepared(candidate: PickupCandidate, openTmap: (TmapTarget) -> Unit, clear: () -> Unit) {
   Section("차 화면에 올려 둔 픽업") {
     Text("${candidate.passenger.callName} 님 · ${candidate.pointTitle}")
     candidate.destination?.let { Text("목적지 · ${it.name}", style = MaterialTheme.typography.bodySmall) }
     Text("Android Auto 화면의 WAY 첫 줄에서 고르면 출발 확인 화면이 열려요.", style = MaterialTheme.typography.bodySmall)
+    Text("차 화면에서 TMAP을 한 번 열어 두면 TMAP으로 안내해요.", style = MaterialTheme.typography.bodySmall)
+    OutlinedButton(onClick = { openTmap(TmapTarget.of(candidate)) }, modifier = Modifier.fillMaxWidth()) { Text("TMAP으로 안내") }
     TextButton(onClick = clear) { Text("지우기") }
   }
 }

@@ -8,7 +8,7 @@ class WayAutoApp : Application() {
 
   override fun onCreate() {
     super.onCreate()
-    graph = AutoGraph(this, AutoConfig(BuildConfig.SERVER_URL, BuildConfig.DEMO))
+    graph = AutoGraph(this, AutoConfig(BuildConfig.SERVER_URL, BuildConfig.DEMO, BuildConfig.TMAP_APP_KEY))
     graph.start()
   }
 }

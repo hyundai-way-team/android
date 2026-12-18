@@ -6,6 +6,7 @@ import com.kscho.way.domain.gateway.Navigator
 import com.kscho.way.domain.model.geo.LatLng
 import com.kscho.way.domain.model.route.NavEvent
 import com.kscho.way.domain.model.route.RoutePreview
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -58,23 +59,29 @@ class PhoneNavigator(
     tracking?.cancel()
     tracking =
       scope.launch {
-        var trip: PickupTrack.Trip? = null
-        var tripAt = 0L
+        val trip = AtomicReference<PickupTrack.Trip?>(null)
+        var askedAt = 0L
+        var asking: Job? = null
         while (isActive) {
-          val here = location.current()
-          if (here != null && (trip == null || clock() - tripAt >= PickupTrack.TRIP_REFRESH_MILLIS)) {
-            estimate(here, destination)?.let {
-              trip = PickupTrack.Trip(it.distanceMeters, it.durationSeconds, here)
-              tripAt = clock()
-            }
+          var here = location.current()
+          if (here != null && trip.get() == null) {
+            val from: LatLng = here
+            askedAt = clock()
+            estimate(from, destination)?.let { trip.set(PickupTrack.Trip(it.distanceMeters, it.durationSeconds, from)) }
+            if (clock() > askedAt) here = location.current() ?: here
+          } else if (here != null && asking?.isActive != true && clock() - askedAt >= estimator.refreshMillis) {
+            val from: LatLng = here
+            askedAt = clock()
+            asking = launch { estimate(from, destination)?.let { trip.set(PickupTrack.Trip(it.distanceMeters, it.durationSeconds, from)) } }
           }
-          PickupTrack.progress(here, destination, trip, clock())?.let { _events.tryEmit(it) }
+          PickupTrack.progress(here, destination, trip.get(), clock())?.let { _events.tryEmit(it) }
           if (PickupTrack.arrived(here, destination)) {
             _events.tryEmit(NavEvent.Arrived(clock()))
             break
           }
           delay(PickupTrack.POLL_MILLIS)
         }
+        asking?.cancel()
       }
   }
 

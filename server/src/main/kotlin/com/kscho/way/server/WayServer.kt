@@ -11,6 +11,7 @@ import com.kscho.way.server.pickup.PassengerLocationRequest
 import com.kscho.way.server.pickup.PickupError
 import com.kscho.way.server.pickup.PickupHub
 import com.kscho.way.server.pickup.SharingRequest
+import com.kscho.way.server.route.CarRoutes
 import com.kscho.way.server.sms.OutboxTextLog
 import com.kscho.way.server.tls.RootCaProfile
 import com.kscho.way.server.zones.BusStopZones
@@ -76,7 +77,14 @@ class ServerDeps(
   val designatedGate: RateGate = RateGate(60, 60_000),
   /** 개발용 경로(/dev/sms 문자 사본 · /api/dev/sms · /dev/ca*). 운영(WAY_DEV_ROUTES=0)에선 끈다 — 문자 사본에 동승자 이름·링크가 있다. */
   val devRoutes: Boolean = true,
+  /** 휴대폰 앱의 차 길 거리·시간(TMAP → OSRM → 직선 어림). TMAP 키(TMAP_APP_KEY)가 없으면 OSRM 부터. */
+  val carRoutes: CarRoutes = CarRoutes(tmap = null, osrm = null),
+  /** 차 길 물음은 접속 IP 하나에 1분 [ROUTE_PER_IP_PER_MINUTE] 번까지 TMAP·OSRM 에 넘긴다(TMAP 무료량·공개 OSRM 지키기). 넘으면 기억한 답이나 직선 어림. */
+  val routeGate: RateGate = RateGate(ROUTE_PER_IP_PER_MINUTE, 60_000),
 )
+
+/** 휴대폰은 주행 중 1분에 한 번, 출발 확인 때 한 번 더 묻는다. 통신사 NAT 뒤 여러 대를 생각해 조금 넉넉히 둔다. */
+const val ROUTE_PER_IP_PER_MINUTE = 10
 
 /** 접속한 쪽 IP — Caddy 뒤라 X-Forwarded-For 의 마지막 값(Caddy 가 붙인 실제 접속 IP), 없으면 직접 접속한 주소. */
 internal fun ApplicationCall.clientIp(): String =
@@ -169,6 +177,12 @@ private fun Route.driverRoutes(deps: ServerDeps) {
         .orEmpty()
     call.respond(bus + designated)
   }
+  // 휴대폰 앱(Android Auto·iPhone)의 도착 예정 시간. TMAP 키는 서버에만 있다
+  get("/routes/car") {
+    val from = call.point("fromLat", "fromLng")
+    val to = call.point("toLat", "toLng")
+    call.respond(deps.carRoutes.route(from, to, external = deps.routeGate.allow(call.clientIp())))
+  }
 
   route("/pickups") {
     post { call.respond(hub.create(call.receive<CreatePickupRequest>())) }
@@ -258,6 +272,13 @@ private fun ApplicationCall.latLng(): LatLngDto {
   val lat = query("lat").toDoubleOrNull()
   val lng = query("lng").toDoubleOrNull()
   if (lat == null || lng == null) throw BadRequestException("lat·lng 가 필요해요")
+  return LatLngDto(lat, lng)
+}
+
+private fun ApplicationCall.point(latName: String, lngName: String): LatLngDto {
+  val lat = query(latName).toDoubleOrNull()
+  val lng = query(lngName).toDoubleOrNull()
+  if (lat == null || lng == null || lat !in -90.0..90.0 || lng !in -180.0..180.0) throw BadRequestException("$latName·$lngName 가 필요해요")
   return LatLngDto(lat, lng)
 }
 

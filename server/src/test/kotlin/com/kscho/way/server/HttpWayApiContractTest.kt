@@ -98,6 +98,14 @@ class HttpWayApiContractTest {
   }
 
   @Test
+  fun carRoute_overHttp() = runBlocking {
+    // 테스트 서버에는 TMAP 키도 OSRM 도 없어 직선 어림으로 답한다
+    val route = api.carRoute(37.557213, 126.958694, 37.5567, 126.942)
+    assertEquals("estimate", route.source)
+    assertTrue(route.meters in 1_900..2_000 && route.seconds in 270..290)
+  }
+
+  @Test
   fun unknownPickup_isAnApiError() = runBlocking {
     val result = PickupRemoteDataSourceImpl(api).reportArrival("nope", ArrivalRequest(0, 60))
     assertTrue(result is ApiState.Fail && result.failState.code == 404)

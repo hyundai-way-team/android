@@ -24,6 +24,8 @@
         <intent>
             <action android:name="android.speech.tts.TTS_SERVICE" />
         </intent>
+        <package android:name="com.skt.tmap.ku" />
+        <package android:name="com.skt.skaf.l001mtm091" />
     </queries>
 
     <application
