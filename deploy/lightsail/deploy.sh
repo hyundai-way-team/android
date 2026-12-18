@@ -81,7 +81,10 @@ for f in push.env apple.env; do
   if [ ! -f ~/way/$f ]; then (umask 077 && : > ~/way/$f); fi
 done
 if grep -q '^WAY_VAPID_PRIVATE_KEY=.' ~/way/push.env; then ok "웹 푸시 키 있음 — 동승자 '도착 알림 받기' 켬"; else warn "웹 푸시 키 없음 — 동승자 웹이 '도착 알림 받기'를 숨김"; fi
-if grep -q '^WAY_APPLE_APPCLIP_IDS=.' ~/way/apple.env; then ok "App Clip 연결 있음 — /.well-known/apple-app-site-association"; else warn "App Clip 연결 없음 — apple-app-site-association 404"; fi
+# 연결 파일은 App Clip 과 앱 중 하나만 있어도 준다
+if grep -q '^WAY_APPLE_APPCLIP_IDS=.' ~/way/apple.env; then ok "App Clip 연결 있음 — /.well-known/apple-app-site-association"
+elif grep -q '^WAY_APPLE_APP_IDS=.' ~/way/apple.env; then ok "iPhone 앱 링크만 있음 — apple-app-site-association(App Clip 없음)"
+else warn "iPhone 연결 없음 — apple-app-site-association 404"; fi
 
 cd ~/way
 docker compose up -d --build 2>&1 | tail -3
