@@ -235,6 +235,29 @@ WAY_MAP_DIR=app/src/main/assets/map server/build/install/server/bin/server
 ./gradlew :domain:test :data:test :data:device:testDebugUnitTest :presentation:map:testDebugUnitTest :presentation:drive:testDebugUnitTest :app:testDebugUnitTest :server:test
 ```
 
+### CI/CD
+
+GitHub Actions 워크플로는 `.github/workflows`에 있습니다. `develop`·`main`으로 가는 PR과 두 브랜치에 push할 때 돌고, Actions 탭에서 손으로도 돌릴 수 있습니다.
+
+| 워크플로 | 하는 일 |
+|---|---|
+| `android.yml` | `./gradlew test assembleDebug`. 서버를 포함한 모든 모듈의 단위 테스트를 돌리고 디버그 APK를 만듭니다. 모듈 이름을 적지 않아서 새 모듈도 함께 돕니다. APK는 실행 결과의 Artifacts(`debug-apks`)에 14일 남습니다. iOS·문서·배포 파일만 바뀌면 돌지 않습니다 |
+| `server.yml` | `./gradlew :server:test`. `main`에 push되거나 `main`에서 손으로 돌리면 테스트 뒤 `deploy/lightsail/deploy.sh`로 Lightsail에 배포합니다. 서버·domain·data·지도·배포 파일이 바뀔 때만 돕니다 |
+
+배포는 `production` 환경을 거칩니다. 저장소 Settings > Environments에서 `production`을 만들고 아래 값을 넣습니다.
+
+| 이름 | 종류 | 값 |
+|---|---|---|
+| `LIGHTSAIL_SSH_KEY` | Secret | Lightsail SSH 키(`.pem`) 파일 내용 전체 |
+| `LIGHTSAIL_HOST` | Secret | 서버 주소 `13.124.198.66`. `@`가 없으면 `ubuntu@`를 붙입니다 |
+| `LIGHTSAIL_KNOWN_HOSTS` | Secret | `ssh-keyscan -t ed25519 13.124.198.66` 출력. 맥의 `~/.ssh/known_hosts`에 있는 키와 같은지 보고 넣습니다. 이 키가 아닌 서버에는 붙지 않습니다 |
+| `WAY_DOMAIN` | Variable | `way.posktop.duckdns.org` |
+
+- 같은 환경에 Required reviewers와 Deployment branches(`main`)를 걸어 두면 배포 전에 승인을 받고, `main`이 아닌 브랜치는 배포하지 못합니다.
+- 손으로 돌리는 버튼(Run workflow)은 워크플로 파일이 기본 브랜치 `main`에 들어간 뒤에 보입니다. 그 전에는 PR과 push에서만 돕니다.
+- 처음 켜기 전에 맥에서 `deploy.sh`를 한 번 돌려 `https://<WAY_DOMAIN>/api/health`가 열리는지 확인합니다. Lightsail 방화벽이 22번 포트를 특정 IP에만 열어 두었다면 GitHub 러너가 붙지 못합니다.
+- Gradle 캐시는 MIT 라이선스인 `cache-provider: basic`을 씁니다. 캐시는 `develop`·`main`의 `android.yml`만 저장하고, PR과 `server.yml`은 읽기만 합니다.
+
 ## 데이터와 라이선스
 
 - 지도: © OpenMapTiles © OpenStreetMap contributors (ODbL). 타일은 OpenFreeMap에서 한 번 받아 `tools/map/build_offline_map.py`로 만듭니다.
