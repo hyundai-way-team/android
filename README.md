@@ -227,13 +227,7 @@ adb shell am broadcast --user 10 -a com.kscho.way.debug.CLEAR_PICKUP -p com.ksch
 WAY_MAP_DIR=app/src/main/assets/map server/build/install/server/bin/server
 ```
 
-`WAY_MAP_DIR`는 동승자 웹이 앱과 같은 오프라인 지도를 쓰게 합니다. 서버는 8080 포트로 뜨며, 앱의 `SERVER_URL`을 `http://10.0.2.2:8080`으로 바꾸면 에뮬레이터 앱이 붙습니다. 동승자 웹 주소 끝에 `?demo`를 붙이면 휴대폰 없이 가상 위치로 걸어오는 동승자를 흉내 냅니다. 운영에서는 `WAY_DEV_ROUTES=0`으로 개발용 경로를 끕니다. 임시 서버에 올리는 방법은 [deploy/lightsail/README.md](deploy/lightsail/README.md)에 있습니다.
-
-### 테스트
-
-```bash
-./gradlew :domain:test :data:test :data:device:testDebugUnitTest :presentation:map:testDebugUnitTest :presentation:drive:testDebugUnitTest :app:testDebugUnitTest :server:test
-```
+`WAY_MAP_DIR`는 동승자 웹이 앱과 같은 오프라인 지도를 쓰게 합니다. 서버는 8080 포트로 뜨며, 앱의 `SERVER_URL`을 `http://10.0.2.2:8080`으로 바꾸면 에뮬레이터 앱이 붙습니다. 동승자 웹 주소 끝에 `?demo`를 붙이면 휴대폰 없이 가상 위치로 걸어오는 동승자를 흉내 냅니다. 운영에서는 `WAY_DEV_ROUTES=0`으로 개발용 경로를 끕니다. 임시 서버에 손으로 올리는 방법은 [deploy/lightsail/README.md](deploy/lightsail/README.md)에, GitHub Actions로 올리는 방법은 아래 「CI/CD」에 있습니다.
 
 ### CI/CD
 
@@ -269,6 +263,12 @@ push 배포는 이 순서로 켭니다.
 - Lightsail 방화벽이 22번 포트를 특정 IP에만 열어 두었다면 GitHub 러너가 붙지 못합니다.
 - 배포하면 `way-server` 컨테이너가 새로 뜹니다. 서버는 픽업을 메모리에만 두어서, 그때 진행 중이던 픽업은 사라집니다.
 - Gradle 캐시는 MIT 라이선스인 `cache-provider: basic`을 씁니다. 캐시는 `develop`·`main`의 `android.yml`만 저장하고, PR과 `server.yml`은 읽기만 합니다.
+
+### 테스트
+
+```bash
+./gradlew :domain:test :data:test :data:device:testDebugUnitTest :presentation:map:testDebugUnitTest :presentation:drive:testDebugUnitTest :app:testDebugUnitTest :server:test
+```
 
 ## 데이터와 라이선스
 
