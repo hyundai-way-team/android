@@ -68,7 +68,7 @@ fun PhoneApp(viewModel: PhoneViewModel, granted: (String) -> Boolean, sendText: 
 
 @Composable
 private fun Permissions(granted: (String) -> Boolean) {
-  fun hasLocation() = granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)
+  fun hasLocation() = granted(Manifest.permission.ACCESS_FINE_LOCATION)
   var location by remember { mutableStateOf(hasLocation()) }
   var notifications by remember { mutableStateOf(granted(Manifest.permission.POST_NOTIFICATIONS)) }
   val ask =
@@ -79,8 +79,12 @@ private fun Permissions(granted: (String) -> Boolean) {
   if (location && notifications) return
   Section("권한") {
     if (!location) {
-      Text("위치: 픽업 위치까지 남은 시간과 도착을 휴대폰 위치로 계산해요. 픽업 중에만 써요.")
-      Button(onClick = { ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }) { Text("위치 허용") }
+      if (granted(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+        Text("정확한 위치: 대략적인 위치로는 픽업 위치에 도착한 것을 알 수 없어요. '정확한 위치'를 켜 주세요.")
+      } else {
+        Text("위치: 픽업 위치까지 남은 시간과 도착을 휴대폰 위치로 계산해요. 픽업 중에만 써요.")
+      }
+      Button(onClick = { ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }) { Text("정확한 위치 허용") }
     }
     if (!notifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       Text("알림: 출발할 때 동승자에게 보낼 링크 문자를 알림으로 띄워요.")

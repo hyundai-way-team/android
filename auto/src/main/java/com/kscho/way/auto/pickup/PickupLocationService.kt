@@ -1,13 +1,11 @@
 package com.kscho.way.auto.pickup
 
-import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
@@ -16,6 +14,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.kscho.way.auto.WayAutoApp
 import com.kscho.way.auto.phone.MainActivity
+import com.kscho.way.data.phone.location.LocationPermission
 import com.kscho.way.domain.pickup.PickupState
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -78,11 +77,7 @@ class PickupLocationService : Service() {
     private const val ID = 1001
 
     fun start(context: Context): Boolean {
-      val located =
-        listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION).any {
-          ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-        }
-      if (!located) return false
+      if (!LocationPermission.precise(context)) return false
       return try {
         ContextCompat.startForegroundService(context, Intent(context, PickupLocationService::class.java))
         true

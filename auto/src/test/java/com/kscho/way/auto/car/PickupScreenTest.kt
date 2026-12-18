@@ -69,6 +69,23 @@ class PickupScreenTest {
   }
 
   @Test
+  fun withoutAnyLocation_theTripRowSaysSo() {
+    val blind = CarRig().apply { here = null }
+    try {
+      blind.startPickup()
+      val pickup = PickupScreen(blind.car, blind.deps)
+      ScreenController(pickup).moveToState(Lifecycle.State.RESUMED)
+      blind.idle()
+
+      val trip = (pickup.onGetTemplate() as PaneTemplate).pane.rows.first()
+      assertEquals("위치를 아직 받지 못했어요. 도착하면 '도착했어요'를 눌러 주세요", trip.texts.last().toString())
+      assertEquals(1, template().pane.rows.first().texts.size)
+    } finally {
+      blind.close()
+    }
+  }
+
+  @Test
   fun arrived_switchesToWaitingAtOnce_andShowsWhenTheWaitEnds() {
     val before = controller.templatesReturned.size
 

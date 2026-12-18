@@ -3,6 +3,7 @@ package com.kscho.way.auto
 import android.app.Application
 import android.util.Log
 import com.kscho.way.auto.car.CarDependencies
+import com.kscho.way.auto.car.CarLocation
 import com.kscho.way.auto.car.CarNavigationHandoff
 import com.kscho.way.auto.pickup.PickupCandidate
 import com.kscho.way.auto.pickup.PickupLocationService
@@ -56,7 +57,8 @@ class AutoGraph(private val app: Application, val config: AutoConfig) {
   private val api: WayApi by lazy { if (config.demo) fake else WayNetwork.api(config.serverUrl, client) }
   private val socket: PassengerSocketDataSource by lazy { if (config.demo) fake else PassengerSocketDataSourceImpl(config.serverUrl, client, WayNetwork.json) }
 
-  val location = LocationManagerSource(app)
+  private val phoneLocation = LocationManagerSource(app)
+  val location = CarLocation(phoneLocation)
   val handoff = CarNavigationHandoff(app)
   private val navigator: Navigator =
     if (config.demo) SimulatedNavigator(scope, clock) else PhoneNavigator(location, StraightLineRouteEstimator(), handoff, scope, clock)
@@ -93,10 +95,14 @@ class AutoGraph(private val app: Application, val config: AutoConfig) {
       checkPickupPoint = checkPickupPoint,
       vehicles = vehicles,
       handoff = handoff,
+      location = location,
       scope = scope,
       demo = if (config.demo) PickupCandidate.demo() else null,
-      needsLocation = { !config.demo && !location.granted },
-      onPickupStarted = { PickupLocationService.start(app) },
+      needsLocation = { !config.demo && !phoneLocation.precise },
+      onPickupStarted = {
+        location.retry()
+        PickupLocationService.start(app)
+      },
     )
 
   private val announcer by lazy { SpeechAnnouncer(app) }

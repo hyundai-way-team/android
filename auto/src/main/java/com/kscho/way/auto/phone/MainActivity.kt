@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
     lifecycleScope.launch {
       repeatOnLifecycle(Lifecycle.State.STARTED) {
         viewModel.coordinator.state.map { it != null }.distinctUntilChanged().collect { active ->
-          if (active && granted(Manifest.permission.ACCESS_FINE_LOCATION)) PickupLocationService.start(this@MainActivity)
+          if (active) PickupLocationService.start(this@MainActivity)
         }
       }
     }

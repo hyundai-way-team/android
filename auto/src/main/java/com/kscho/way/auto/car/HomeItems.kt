@@ -15,7 +15,7 @@ sealed interface HomeItem {
   data class Start(val candidate: PickupCandidate, override val title: String, override val text: String) : HomeItem
 
   data object LocationPermission : HomeItem {
-    override val title = "위치 권한이 필요해요"
+    override val title = "정확한 위치 권한이 필요해요"
     override val text = "차를 세운 뒤 누르면 휴대폰에서 허용할 수 있어요"
   }
 }

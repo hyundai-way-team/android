@@ -19,7 +19,7 @@ class PickupCardsTest {
 
   @Test
   fun driving_showsRemainingTime_arrivalClock_andPassengerStatus() {
-    val card = PickupCards.of(driving)
+    val card = PickupCards.of(driving.copy(carLocation = Fixtures.CAR))
 
     assertEquals("서연 님 픽업", card.title)
     assertEquals(PickupCard.Line("픽업 위치로 가는 중", "약 10분 · 09:10 도착 예정"), card.lines[0])
@@ -27,6 +27,12 @@ class PickupCardsTest {
     assertEquals("신촌 XX 빌라 골목 입구 앞", card.lines[2].title)
     assertEquals(listOf(PickupAction.ARRIVED, PickupAction.BOARDED), card.actions)
     assertEquals(PickupAction.CANCEL, card.stripAction)
+  }
+
+  @Test
+  fun beforeTheFirstLocation_theDriverIsToldToTapArrived() {
+    assertEquals("위치를 아직 받지 못했어요. 도착하면 '도착했어요'를 눌러 주세요", PickupCards.of(driving).lines[0].note)
+    assertNull(PickupCards.of(driving.copy(carLocation = Fixtures.CAR)).lines[0].note)
   }
 
   @Test

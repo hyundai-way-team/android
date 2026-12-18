@@ -21,6 +21,7 @@ class CarDependencies(
   private val checkPickupPoint: CheckPickupPointUseCase,
   private val vehicles: VehicleProfileRepository,
   val handoff: CarNavigationHandoff,
+  val location: CarLocation,
   private val scope: CoroutineScope,
   val demo: PickupCandidate? = null,
   val needsLocation: () -> Boolean = { false },

@@ -1,16 +1,19 @@
 package com.kscho.way.auto.car
 
+import android.Manifest
 import android.content.Intent
 import androidx.car.app.CarContext
 import androidx.car.app.testing.SessionController
 import androidx.lifecycle.Lifecycle
 import com.kscho.way.auto.Fixtures
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -36,6 +39,16 @@ class WayCarSessionTest {
 
     assertTrue(rig.screens.top is PickupScreen)
     assertTrue(rig.screens.screensPushed.first() is HomeScreen)
+  }
+
+  @Test
+  fun withLocationPermission_aHostWithoutCarSensors_stillOpensHome() = runTest {
+    shadowOf(rig.app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    SessionController(WayCarSession(rig.deps), rig.car, Intent()).moveToState(Lifecycle.State.CREATED)
+
+    assertTrue(rig.screens.top is HomeScreen)
+    assertEquals(Fixtures.CAR, rig.carLocation.current())
   }
 
   @Test

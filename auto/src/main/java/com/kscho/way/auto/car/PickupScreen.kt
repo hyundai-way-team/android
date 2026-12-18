@@ -54,7 +54,7 @@ class PickupScreen(
   override fun onGetTemplate(): Template {
     val card = shown ?: return PaneTemplate.Builder(Pane.Builder().setLoading(true).build()).setTitle("픽업").setHeaderAction(Action.BACK).build()
     val pane = Pane.Builder()
-    card.lines.forEach { pane.addRow(Row.Builder().setTitle(it.title).addText(it.text).build()) }
+    card.lines.forEach { line -> pane.addRow(Row.Builder().setTitle(line.title).addText(line.text).apply { line.note?.let(::addText) }.build()) }
     card.actions.forEachIndexed { i, it -> pane.addAction(action(it, primary = i == 0)) }
     val template = PaneTemplate.Builder(pane.build()).setTitle(card.title).setHeaderAction(Action.BACK)
     card.stripAction?.let { template.setActionStrip(ActionStrip.Builder().addAction(action(it, primary = false)).build()) }

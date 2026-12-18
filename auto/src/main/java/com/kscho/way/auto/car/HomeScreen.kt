@@ -61,6 +61,9 @@ class HomeScreen(carContext: CarContext, private val deps: CarDependencies) : Sc
   }
 
   private fun askLocation() {
-    carContext.requestPermissions(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) { _, _ -> invalidate() }
+    carContext.requestPermissions(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) { _, _ ->
+      deps.location.retry()
+      invalidate()
+    }
   }
 }

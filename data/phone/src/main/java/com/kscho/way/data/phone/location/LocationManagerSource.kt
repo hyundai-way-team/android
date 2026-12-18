@@ -34,6 +34,9 @@ class LocationManagerSource(
         ContextCompat.checkSelfPermission(appContext, it) == PackageManager.PERMISSION_GRANTED
       }
 
+  val precise: Boolean
+    get() = LocationPermission.precise(appContext)
+
   override suspend fun current(): LatLng? {
     val manager = manager ?: return last
     if (!granted) return last

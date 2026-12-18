@@ -23,7 +23,7 @@ data class PickupCard(
   val actions: List<PickupAction>,
   val stripAction: PickupAction?,
 ) {
-  data class Line(val title: String, val text: String)
+  data class Line(val title: String, val text: String, val note: String? = null)
 
   val layout: Pair<String, List<String>>
     get() = title to lines.map { it.title }
@@ -86,7 +86,8 @@ object PickupCards {
   private fun driving(state: PickupState): PickupCard.Line {
     val seconds = state.remainingSeconds
     val eta = "${WayFormat.clock(state.arrivalAtMillis)} 도착 예정"
-    return PickupCard.Line("픽업 위치로 가는 중", if (seconds == null) eta else "${WayFormat.duration(seconds)} · $eta")
+    val note = if (state.carLocation == null) "위치를 아직 받지 못했어요. 도착하면 '도착했어요'를 눌러 주세요" else null
+    return PickupCard.Line("픽업 위치로 가는 중", if (seconds == null) eta else "${WayFormat.duration(seconds)} · $eta", note)
   }
 
   private fun waiting(state: PickupState): PickupCard.Line {

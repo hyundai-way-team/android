@@ -63,7 +63,8 @@ class CarRig(attachToCar: Boolean = true, demo: PickupCandidate? = null, needsLo
       override suspend fun current() = here
     }
   val handoff = CarNavigationHandoff(app).also { if (attachToCar) it.attach(car) }
-  private val navigator = PhoneNavigator(location, StraightLineRouteEstimator(), handoff, scope) { now }
+  val carLocation = CarLocation(location) { now }
+  private val navigator = PhoneNavigator(carLocation, StraightLineRouteEstimator(), handoff, scope) { now }
   val messenger =
     PhoneMessenger(
       object : TextNotifier {
@@ -85,6 +86,7 @@ class CarRig(attachToCar: Boolean = true, demo: PickupCandidate? = null, needsLo
       checkPickupPoint = CheckPickupPointUseCase(FakePlaces(), restrictions, navigator, Clock { now }),
       vehicles = FakeVehicles(),
       handoff = handoff,
+      location = carLocation,
       scope = scope,
       demo = demo,
       needsLocation = { needsLocation },

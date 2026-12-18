@@ -8,7 +8,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.kscho.way.domain.model.geo.LatLng
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,6 +25,17 @@ class LocationManagerSourceTest {
   @Test
   fun withoutPermission_givesNothing() = runTest {
     assertNull(LocationManagerSource(app).current())
+  }
+
+  @Test
+  fun approximateLocationOnly_isNotPrecise() {
+    shadowOf(app).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
+    val source = LocationManagerSource(app)
+    assertTrue(source.granted)
+    assertFalse(source.precise)
+
+    shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+    assertTrue(source.precise)
   }
 
   @Test

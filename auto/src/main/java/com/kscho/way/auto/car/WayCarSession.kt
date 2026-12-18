@@ -10,10 +10,12 @@ import androidx.lifecycle.LifecycleOwner
 class WayCarSession(private val deps: CarDependencies) : Session() {
   override fun onCreateScreen(intent: Intent): Screen {
     deps.handoff.attach(carContext)
+    deps.location.attach(carContext)
     lifecycle.addObserver(
       object : DefaultLifecycleObserver {
         override fun onDestroy(owner: LifecycleOwner) {
           deps.handoff.detach(carContext)
+          deps.location.detach(carContext)
         }
       }
     )
