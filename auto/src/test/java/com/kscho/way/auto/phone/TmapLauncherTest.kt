@@ -1,6 +1,7 @@
 package com.kscho.way.auto.phone
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInfo
@@ -40,11 +41,26 @@ class TmapLauncherTest {
   }
 
   @Test
-  fun installed_withAKey_opensTheOfficialLink() {
+  fun installed_withAKey_opensTheOfficialLinkInTheBrowser() {
     install("com.skt.tmap.ku")
+    shadowOf(app).checkActivities(true)
+    handle(ComponentName("com.android.chrome", "com.google.android.apps.chrome.Main"), "https")
 
     assertEquals(TmapLauncher.Opened.TMAP, TmapLauncher(app, appKey = "test-key").open(target))
     assertEquals(TmapLinks.appRoute("test-key", target.name, target.location), opened())
+  }
+
+  @Test
+  fun whenNothingTakesTheTmapLinks_tmapItselfIsOpened_notTheStore() {
+    install("com.skt.tmap.ku")
+    shadowOf(app).checkActivities(true)
+    handle(vending, "market")
+    val tmap = ComponentName("com.skt.tmap.ku", "com.skt.tmap.activity.TmapIntroActivity")
+    shadowOf(app.packageManager).addActivityIfNotPresent(tmap)
+    shadowOf(app.packageManager).addIntentFilterForActivity(tmap, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+
+    assertEquals(TmapLauncher.Opened.APP, TmapLauncher(app, appKey = "").open(target))
+    assertEquals(tmap, shadowOf(app).nextStartedActivity?.component)
   }
 
   @Test
@@ -63,19 +79,26 @@ class TmapLauncherTest {
   }
 
   @Test
-  fun whenNothingTakesTheTmapLink_itFallsBackToTheStore() {
+  fun whenTmapCanBeNeitherLinkedNorLaunched_itFallsBackToTheStore() {
     install("com.skt.tmap.ku")
     shadowOf(app).checkActivities(true)
-    val store = IntentFilter(Intent.ACTION_VIEW).apply {
-      addCategory(Intent.CATEGORY_DEFAULT)
-      addDataScheme("market")
-    }
-    val vending = android.content.ComponentName("com.android.vending", "com.android.vending.AssetBrowserActivity")
-    shadowOf(app.packageManager).addActivityIfNotPresent(vending)
-    shadowOf(app.packageManager).addIntentFilterForActivity(vending, store)
+    handle(vending, "market")
 
     assertEquals(TmapLauncher.Opened.STORE, TmapLauncher(app, appKey = "").open(target))
     assertEquals("market://details?id=com.skt.tmap.ku", opened())
+  }
+
+  private val vending = ComponentName("com.android.vending", "com.android.vending.AssetBrowserActivity")
+
+  private fun handle(component: ComponentName, scheme: String) {
+    shadowOf(app.packageManager).addActivityIfNotPresent(component)
+    shadowOf(app.packageManager).addIntentFilterForActivity(
+      component,
+      IntentFilter(Intent.ACTION_VIEW).apply {
+        addCategory(Intent.CATEGORY_DEFAULT)
+        addDataScheme(scheme)
+      },
+    )
   }
 
   @Test

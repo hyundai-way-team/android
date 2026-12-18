@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
   private fun openTmap(target: TmapTarget) {
     when (viewModel.tmap.open(target)) {
       TmapLauncher.Opened.TMAP -> Unit
+      TmapLauncher.Opened.APP -> Toast.makeText(this, "TMAP을 열었어요. 목적지를 직접 골라 주세요", Toast.LENGTH_LONG).show()
       TmapLauncher.Opened.STORE -> Toast.makeText(this, "TMAP이 없어 스토어를 열었어요", Toast.LENGTH_SHORT).show()
       TmapLauncher.Opened.NOTHING -> Toast.makeText(this, "TMAP도 스토어도 열지 못했어요", Toast.LENGTH_LONG).show()
     }

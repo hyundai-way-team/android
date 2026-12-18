@@ -28,6 +28,7 @@ data class TmapTarget(val name: String, val location: LatLng) {
 class TmapLauncher(context: Context, private val appKey: String) {
   enum class Opened {
     TMAP,
+    APP,
     STORE,
     NOTHING,
   }
@@ -40,6 +41,8 @@ class TmapLauncher(context: Context, private val appKey: String) {
     if (installed()) {
       val links = listOf(TmapLinks.phoneRoute(appKey, target.name, target.location), TmapLinks.unofficialScheme(target.name, target.location)).distinct()
       if (links.any(::start)) return Opened.TMAP
+      val launch = TmapLinks.PACKAGES.firstNotNullOfOrNull { appContext.packageManager.getLaunchIntentForPackage(it) }
+      if (launch != null && start(launch)) return Opened.APP
     }
     if (start(TmapLinks.PLAY_STORE) || start(TmapLinks.PLAY_STORE_WEB)) return Opened.STORE
     return Opened.NOTHING
@@ -59,12 +62,14 @@ class TmapLauncher(context: Context, private val appKey: String) {
     }
   }
 
-  private fun start(uri: String): Boolean =
+  private fun start(uri: String): Boolean = start(Intent(Intent.ACTION_VIEW, uri.toUri()))
+
+  private fun start(intent: Intent): Boolean =
     try {
-      appContext.startActivity(Intent(Intent.ACTION_VIEW, uri.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      appContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
       true
     } catch (e: ActivityNotFoundException) {
-      Log.w(TAG, "열 앱이 없음: ${uri.substringBefore(':')}")
+      Log.w(TAG, "열 앱이 없음: ${intent.data?.scheme ?: intent.`package`}")
       false
     }
 
