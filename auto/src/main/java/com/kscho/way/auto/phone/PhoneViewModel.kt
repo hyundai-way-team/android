@@ -47,6 +47,7 @@ class PhoneViewModel(app: Application) : AndroidViewModel(app) {
   val coordinator = graph.coordinator
   val pendingText = graph.messenger.pending
   val prepared = graph.prepared.current
+  val tmap = graph.tmap
 
   private val _prepare = MutableStateFlow(PrepareState())
   val prepare: StateFlow<PrepareState> = _prepare.asStateFlow()

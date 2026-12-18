@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
         }
       }
     }
-    setContent { PhoneApp(viewModel, ::granted, ::sendText) }
+    setContent { PhoneApp(viewModel, ::granted, ::sendText, ::openTmap) }
   }
 
   private fun granted(permission: String): Boolean =
@@ -43,6 +43,14 @@ class MainActivity : ComponentActivity() {
     } else {
       ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
     }
+
+  private fun openTmap(target: TmapTarget) {
+    when (viewModel.tmap.open(target)) {
+      TmapLauncher.Opened.TMAP -> Unit
+      TmapLauncher.Opened.STORE -> Toast.makeText(this, "TMAP이 없어 스토어를 열었어요", Toast.LENGTH_SHORT).show()
+      TmapLauncher.Opened.NOTHING -> Toast.makeText(this, "TMAP도 스토어도 열지 못했어요", Toast.LENGTH_LONG).show()
+    }
+  }
 
   private fun sendText(text: PendingText) {
     try {
