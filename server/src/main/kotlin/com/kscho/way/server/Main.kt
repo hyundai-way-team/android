@@ -4,6 +4,10 @@ import com.kscho.way.data.dto.LatLngDto
 import com.kscho.way.data.fake.FakeWayApi
 import com.kscho.way.server.kakao.KakaoLocal
 import com.kscho.way.server.pickup.PickupHub
+import com.kscho.way.server.push.PushEndpoints
+import com.kscho.way.server.push.VapidConfig
+import com.kscho.way.server.push.WebPushSender
+import com.kscho.way.server.push.WebPushService
 import com.kscho.way.server.route.CarRoutes
 import com.kscho.way.server.route.TmapAnswer
 import com.kscho.way.server.route.TmapRouteClient
@@ -45,8 +49,18 @@ import kotlinx.coroutines.SupervisorJob
  *   링크가 localhost 라 맥 브라우저에선 실제 위치 공유도 된다.
  * - 휴대폰 앱(Android Auto·iPhone) 도착 시간: TMAP_APP_KEY=<SK open API 앱 키> 면 TMAP 자동차 경로로 답한다(하루 상한 TMAP_DAILY_LIMIT, 기본 900).
  *   없으면 공개 OSRM, 그것도 안 되면 직선 어림. 키는 실행 설정에만 둔다.
+ * - 동승자 '도착 알림 받기'(웹 푸시): WAY_VAPID_PUBLIC_KEY · WAY_VAPID_PRIVATE_KEY · WAY_VAPID_SUBJECT. 키 쌍은 `server vapid-keys` 로 만든다
+ *   (`./gradlew :server:run --args=vapid-keys`). 없으면 웹이 버튼을 숨긴다.
  */
-fun main() {
+fun main(args: Array<String>) {
+  if (args.firstOrNull() == "vapid-keys") {
+    // push.env 에 그대로 붙여 넣는 모양. 개인 키는 서버에만 둔다(저장소·채팅에 남기지 않는다)
+    val (publicKey, privateKey) = VapidConfig.generate()
+    println("WAY_VAPID_PUBLIC_KEY=$publicKey")
+    println("WAY_VAPID_PRIVATE_KEY=$privateKey")
+    println("WAY_VAPID_SUBJECT=mailto:<연락받을 주소>")
+    return
+  }
   val port = setting("way.port", "WAY_PORT")?.toIntOrNull() ?: 8080
   val host = setting("way.host", "WAY_HOST") ?: "127.0.0.1"
   val publicUrl = setting("way.publicUrl", "WAY_PUBLIC_URL") ?: "http://localhost:$port"
@@ -73,6 +87,13 @@ fun main() {
     setting("way.tmapAppKey", "TMAP_APP_KEY")?.trim()?.takeIf { it.isNotEmpty() }?.let { key ->
       TmapRouteClient(key, dailyLimit = tmapLimit, log = { m -> println("[TMAP] $m") })
     }
+  // 웹 푸시 키는 환경 변수로만 받고 로그에는 켜졌는지만 남긴다
+  val vapid =
+    runCatching {
+        VapidConfig.from(setting("way.vapidPublicKey", "WAY_VAPID_PUBLIC_KEY"), setting("way.vapidPrivateKey", "WAY_VAPID_PRIVATE_KEY"), setting("way.vapidSubject", "WAY_VAPID_SUBJECT"))
+      }
+      .onFailure { println("[웹 푸시] 끔 — ${it.message}") }
+      .getOrNull()
   val deps =
     createDeps(
       publicUrl,
@@ -87,6 +108,7 @@ fun main() {
       carRoute = OsmWalkRoutes(OsmWalkRoutes.CAR_BASE_URL)::route,
       designated = designated,
       tmapRoute = tmap?.let { it::route },
+      vapid = vapid,
     )
   println(
     """
@@ -101,6 +123,7 @@ fun main() {
     |  · 지정 금지구역 ${designated?.let { "켬 — 끝점은 카카오 로컬 API 로 실시간(수도권 ${it.size}곳)" } ?: "끔 — KAKAO_REST_KEY 로 켠다(버스정류장 10m 만)"}
     |  · 차 도착 시간  ${tmap?.let { "TMAP 자동차 경로(하루 ${tmapLimit}건까지) → OSRM → 직선 어림" } ?: "TMAP 끔 — TMAP_APP_KEY 로 켠다(OSRM → 직선 어림)"}
     |  · 맥에서 열기   ${opener?.let { "출발 문자 링크를 이 맥 브라우저로 (시연용)" } ?: "끔 — WAY_DEV_OPEN=1 로 켠다"}
+    |  · 도착 알림     ${if (vapid != null) "웹 푸시 켬(곧 도착·도착·도착 시간 변경)" else "끔 — WAY_VAPID_* 로 켠다(server vapid-keys)"}
     |
     """
       .trimMargin()
@@ -154,6 +177,10 @@ fun createDeps(
   tmapRoute: (suspend (LatLngDto, LatLngDto) -> TmapAnswer)? = null,
   /** 차 길 물음 IP 별 제한. 휴대폰은 1분에 한 번 묻는다 */
   routeGate: RateGate = RateGate(ROUTE_PER_IP_PER_MINUTE, 60_000),
+  /** 웹 푸시 서버 키. 없으면 푸시를 끈다 */
+  vapid: VapidConfig? = null,
+  /** 웹 푸시를 보낼 수 있는 푸시 서비스 주소(SSRF 막기). 시험만 이 컴퓨터 주소를 연다 */
+  pushEndpoints: PushEndpoints = PushEndpoints(),
 ): ServerDeps {
   // 시연 동네 데이터(장소 검색·역지오코딩·정차 금지 구간)는 앱 mock 과 같은 것을 쓴다. 지난 픽업 기록은 앱에 있다
   val places = FakeWayApi(scope, clock)
@@ -161,7 +188,8 @@ fun createDeps(
       relay?.send(it.text)
       opener?.onText(it)
     })
-  val hub = PickupHub(clock, outbox, publicUrl, walkRoute = walkRoute, carRoute = carRoute, scope = scope)
+  val push = vapid?.let { WebPushService(it, pushEndpoints, WebPushSender(it, pushEndpoints, clock = clock, log = { m -> log("[웹 푸시] $m") }), scope) }
+  val hub = PickupHub(clock, outbox, publicUrl, walkRoute = walkRoute, carRoute = carRoute, scope = scope, push = push)
   val carRoutes = CarRoutes(tmap = tmapRoute, osrm = carRoute, clock = clock)
   return ServerDeps(
     hub,
@@ -175,6 +203,7 @@ fun createDeps(
     devRoutes = devRoutes,
     carRoutes = carRoutes,
     routeGate = routeGate,
+    push = push,
   )
 }
 

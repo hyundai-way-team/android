@@ -13,6 +13,8 @@ import com.kscho.way.data.response.PassengerStatusResponse
 import com.kscho.way.data.response.SharingWire
 import com.kscho.way.data.response.WalkRouteResponse
 import com.kscho.way.data.sms.PickupTexts
+import com.kscho.way.server.push.PassengerNote
+import com.kscho.way.server.push.PassengerPush
 import com.kscho.way.server.sms.TextLog
 import com.kscho.way.server.walk.OsmWalkRoutes
 import com.kscho.way.server.walk.RoutePaths
@@ -27,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -113,6 +116,8 @@ class PickupHub(
   private val carRoute: (suspend (from: LatLngDto, to: LatLngDto) -> WalkAnswer)? = null,
   /** 걷는 길을 뒤에서 물을 곳 — 위치 보고 요청을 붙잡지 않게 */
   private val scope: CoroutineScope? = null,
+  /** 동승자 휴대폰 알림(웹 푸시). 서버 키(VAPID)가 없으면 null */
+  private val push: PassengerPush? = null,
 ) {
   private val created = ConcurrentHashMap<String, Long>()
   private val byId = ConcurrentHashMap<String, MutableStateFlow<PickupState>>()
@@ -195,6 +200,9 @@ class PickupHub(
     }
   }
 
+  /**
+   * 문자 사본과 동승자 알림은 상태를 실제로 바꾼 호출에서만 남긴다. 같은 알림이 동시에 두 번 와도 바꾸기 전 값([getAndUpdate])을 보고 한 번만.
+   */
   fun notify(pickupId: String, request: NotificationRequest) {
     val state = pickup(pickupId)
     val current = state.value
@@ -202,14 +210,21 @@ class PickupHub(
     when (request.type) {
       NotificationType.ETA_CHANGED -> {
         val before = request.previousArrivalAtEpochMillis ?: current.arrivalAt
-        state.update { it.copy(etaChange = EtaChangeDto(before, request.arrivalAtEpochMillis), arrivalAt = request.arrivalAtEpochMillis) }
+        val change = EtaChangeDto(before, request.arrivalAtEpochMillis)
+        val prev = state.getAndUpdate { if (it.phase.ended) it else it.copy(etaChange = change, arrivalAt = request.arrivalAtEpochMillis) }
+        if (prev.phase.ended) return
         texts.record(pickupId, current.request.passengerName, PickupTexts.etaChanged(time(before), time(request.arrivalAtEpochMillis), current.shareUrl))
+        // 알림은 차가 오는 중에 새 변경일 때만. 곧 도착 뒤엔 '곧 도착해요' 알림을 덮어쓰지 않는다
+        if (prev.phase == Phase.EN_ROUTE && prev.etaChange != change) {
+          push?.send(prev.token, PassengerNote.etaChanged(time(before), time(request.arrivalAtEpochMillis), prev.shareUrl))
+        }
       }
       NotificationType.ARRIVING_SOON -> {
         // 픽업 1건당 1번(기획 3-6) — 이미 받았거나 차가 섰으면 다시 안 남긴다
-        if (current.phase != Phase.EN_ROUTE) return
-        state.update { if (it.phase == Phase.EN_ROUTE) it.copy(phase = Phase.ARRIVING_SOON) else it }
+        val prev = state.getAndUpdate { if (it.phase == Phase.EN_ROUTE) it.copy(phase = Phase.ARRIVING_SOON) else it }
+        if (prev.phase != Phase.EN_ROUTE) return
         texts.record(pickupId, current.request.passengerName, PickupTexts.arrivingSoon(current.shareUrl))
+        push?.send(prev.token, PassengerNote.arrivingSoon(prev.shareUrl))
       }
       else -> throw IllegalArgumentException("모르는 알림 ${request.type}")
     }
@@ -218,10 +233,12 @@ class PickupHub(
   /** 정차 — 동승자 웹에 같은 1분 타이머. 운전자 앱 시계가 아닌 서버 시계로 맞춘다(웹은 serverNow 로 보정). */
   fun arrival(pickupId: String, request: ArrivalRequest) {
     val now = clock()
-    pickup(pickupId).update {
-      if (it.phase.ended || it.timer != null) it
-      else it.copy(phase = Phase.ARRIVED, timer = TimerDto(now, now + request.waitSeconds * 1000L, request.waitSeconds))
-    }
+    val prev =
+      pickup(pickupId).getAndUpdate {
+        if (it.phase.ended || it.timer != null) it
+        else it.copy(phase = Phase.ARRIVED, timer = TimerDto(now, now + request.waitSeconds * 1000L, request.waitSeconds))
+      }
+    if (!prev.phase.ended && prev.timer == null) push?.send(prev.token, PassengerNote.arrived(request.waitSeconds, prev.shareUrl))
   }
 
   /**
@@ -229,15 +246,18 @@ class PickupHub(
    * 홈 '최근 픽업' 기록은 앱이 갖는다.
    */
   fun complete(pickupId: String, request: CompletePickupRequest) {
-    pickup(pickupId).update {
-      if (it.phase.ended) it
-      else
-        it.copy(
-          phase = if (request.boarded) Phase.BOARDED else Phase.CLOSED,
-          passenger = it.passenger.copy(sharing = SharingWire.ENDED, location = null, walk = null),
-          walkFrom = null,
-        )
-    }
+    val prev =
+      pickup(pickupId).getAndUpdate {
+        if (it.phase.ended) it
+        else
+          it.copy(
+            phase = if (request.boarded) Phase.BOARDED else Phase.CLOSED,
+            passenger = it.passenger.copy(sharing = SharingWire.ENDED, location = null, walk = null),
+            walkFrom = null,
+          )
+      }
+    // 링크가 끝났다 — 알림 구독도 지운다
+    if (!prev.phase.ended) push?.forget(prev.token)
   }
 
   // ── 동승자 웹(링크 토큰)
@@ -246,6 +266,11 @@ class PickupHub(
 
   /** 동승자 웹 실시간 화면 상태 — 지금 값부터, 바뀔 때마다. */
   fun viewFeed(token: String): Flow<PassengerViewDto> = link(token).map { it.toView() }
+
+  /** 알림 구독 전에 본다. 읽기(view)와 달리 끝난 링크(탑승·접음)는 [PickupError.LinkExpired], 없는 링크는 [PickupError.NotFound]. */
+  fun requireOpenLink(token: String) {
+    if (link(token).value.phase.ended) throw PickupError.LinkExpired()
+  }
 
   /** 링크를 열었다 — 운전자에게 "OO님이 픽업 위치를 확인했어요"(기획 3-8). */
   fun openLink(token: String) {
@@ -370,7 +395,10 @@ class PickupHub(
     for ((id, at) in created) {
       if (at >= cutoff) continue
       created.remove(id)
-      byId.remove(id)?.let { byToken.remove(it.value.token) }
+      byId.remove(id)?.let {
+        byToken.remove(it.value.token)
+        push?.forget(it.value.token)
+      }
     }
   }
 

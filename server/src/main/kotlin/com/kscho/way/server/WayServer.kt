@@ -11,6 +11,9 @@ import com.kscho.way.server.pickup.PassengerLocationRequest
 import com.kscho.way.server.pickup.PickupError
 import com.kscho.way.server.pickup.PickupHub
 import com.kscho.way.server.pickup.SharingRequest
+import com.kscho.way.server.push.PushSubscribeRequest
+import com.kscho.way.server.push.PushSubscription
+import com.kscho.way.server.push.WebPushService
 import com.kscho.way.server.route.CarRoutes
 import com.kscho.way.server.sms.OutboxTextLog
 import com.kscho.way.server.tls.RootCaProfile
@@ -81,6 +84,8 @@ class ServerDeps(
   val carRoutes: CarRoutes = CarRoutes(tmap = null, osrm = null),
   /** 차 길 물음은 접속 IP 하나에 1분 [ROUTE_PER_IP_PER_MINUTE] 번까지 TMAP·OSRM 에 넘긴다(TMAP 무료량·공개 OSRM 지키기). 넘으면 기억한 답이나 직선 어림. */
   val routeGate: RateGate = RateGate(ROUTE_PER_IP_PER_MINUTE, 60_000),
+  /** 동승자 '도착 알림 받기'(웹 푸시). 서버 키(WAY_VAPID_*)가 없으면 null — 웹은 버튼을 숨긴다. */
+  val push: WebPushService? = null,
 )
 
 /** 휴대폰은 주행 중 1분에 한 번, 출발 확인 때 한 번 더 묻는다. 통신사 NAT 뒤 여러 대를 생각해 조금 넉넉히 둔다. */
@@ -96,6 +101,10 @@ const val DESIGNATED_TIMEOUT_MS = 5_000L
 @Serializable data class ErrorDto(val error: String)
 
 @Serializable data class HealthDto(val ok: Boolean)
+
+@Serializable data class PushKeyDto(val publicKey: String)
+
+private const val PUSH_OFF = "이 서버는 알림을 보내지 않아요"
 
 val WayJson = Json {
   ignoreUnknownKeys = true
@@ -131,13 +140,20 @@ fun Application.wayModule(deps: ServerDeps) {
   routing {
     route("/api") {
       get("/health") { call.respond(HealthDto(ok = true)) }
+      // 웹 푸시 공개 키(브라우저 applicationServerKey). 푸시를 끈 서버는 404 — 웹이 '도착 알림 받기'를 숨긴다
+      get("/push/key") {
+        val push = deps.push ?: return@get call.respond(HttpStatusCode.NotFound, ErrorDto(PUSH_OFF))
+        call.respond(PushKeyDto(push.vapid.publicKeyText))
+      }
       driverRoutes(deps)
-      passengerRoutes(deps.hub)
+      passengerRoutes(deps)
       if (deps.devRoutes) get("/dev/sms") { call.respond(deps.outbox.messages.value) }
     }
 
     // 동승자 웹 — 링크마다 같은 페이지, 토큰은 주소에서 읽는다
     get("/p/{token}") { call.respondPage(deps.webDir, "index.html") }
+    // 웹 푸시 서비스 워커. 범위가 /p/ 를 덮도록 맨 위에 둔다(/web/sw.js 면 범위가 /web/ 로 좁아진다)
+    get("/sw.js") { call.respondWebFile(deps.webDir, "sw.js", ContentType.Text.JavaScript) }
     if (deps.webDir != null) staticFiles("/web", deps.webDir) else staticResources("/web", "web")
     deps.mapDir?.let { staticFiles("/map", it) }
 
@@ -219,7 +235,8 @@ private fun Route.driverRoutes(deps: ServerDeps) {
   }
 }
 
-private fun Route.passengerRoutes(hub: PickupHub) {
+private fun Route.passengerRoutes(deps: ServerDeps) {
+  val hub = deps.hub
   route("/p/{token}") {
     get { call.respond(hub.view(call.token())) }
 
@@ -253,13 +270,32 @@ private fun Route.passengerRoutes(hub: PickupHub) {
       hub.updateLocation(call.token(), LatLngDto(body.lat, body.lng))
       call.respond(HttpStatusCode.NoContent)
     }
+    // '도착 알림 받기' — 이 링크에 브라우저 푸시 구독을 단다. 끝난 링크는 410, 허용 목록 밖 주소·틀린 키는 400
+    post("/push") {
+      val push = deps.push ?: return@post call.respond(HttpStatusCode.NotFound, ErrorDto(PUSH_OFF))
+      val token = call.token()
+      hub.requireOpenLink(token)
+      val subscription = PushSubscription.of(call.receive<PushSubscribeRequest>(), push.endpoints)
+      push.subscribe(token, subscription)
+      // 그새 탑승·접음으로 링크가 끝났으면 방금 단 구독도 거둔다
+      try {
+        hub.requireOpenLink(token)
+      } catch (e: PickupError) {
+        push.forget(token)
+        throw e
+      }
+      call.respond(HttpStatusCode.NoContent)
+    }
   }
 }
 
-private suspend fun ApplicationCall.respondPage(webDir: File?, name: String) {
-  val html = webDir?.resolve(name)?.takeIf { it.isFile }?.readText() ?: WayServerResources.text("web/$name") ?: return respond(HttpStatusCode.NotFound)
+private suspend fun ApplicationCall.respondPage(webDir: File?, name: String, transform: (String) -> String = { it }) =
+  respondWebFile(webDir, name, ContentType.Text.Html, transform)
+
+private suspend fun ApplicationCall.respondWebFile(webDir: File?, name: String, type: ContentType, transform: (String) -> String = { it }) {
+  val text = webDir?.resolve(name)?.takeIf { it.isFile }?.readText() ?: WayServerResources.text("web/$name") ?: return respond(HttpStatusCode.NotFound)
   response.cacheControl(CacheControl.NoCache(null))
-  respondText(html, ContentType.Text.Html)
+  respondText(transform(text), type)
 }
 
 private object WayServerResources {

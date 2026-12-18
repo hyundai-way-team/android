@@ -4,6 +4,7 @@
 // 길은 서버가 계산해 view.walk 로 보낸다.
 // P-03 · P-04 · P-04a · P-05 는 지도가 화면을 채우고 카드·시트가 위에 뜬다(와이어프레임 v2 개정). 지도는 손으로 움직일 수 있다(map.js).
 import { createMap, distanceMeters, offsetMeters } from "/web/map.js";
+import { initPush, pushControl } from "/web/push.js";
 import { timerTone } from "/web/timer-color.js";
 
 const root = document.getElementById("app");
@@ -597,9 +598,10 @@ const screens = {
     const who = h("p", { class: "who" });
     const card = etaCard({ head: who, art: "p03" });
     const rows = carRows();
+    const push = pushControl(h);
     const top = h("div", { class: "float-top" }, card.el, banner);
     // 알림은 잠깐 떴다 사라지니 지도 맞춤은 도착 예정 카드까지만 피한다(사라질 때 지도가 튀지 않게)
-    const layout = mapLayout({ top, sheet: { body: [rows.el, h("p", { class: "note" }, "도착 5분 전에 픽업 안내 문자를 보내드려요.")], more: [routeButton()] }, topCover: () => card.el });
+    const layout = mapLayout({ top, sheet: { body: [rows.el, h("p", { class: "note" }, "도착 5분 전에 픽업 안내 문자를 보내드려요."), push.el], more: [routeButton()] }, topCover: () => card.el });
     let map = null;
 
     const el = h("section", { class: "screen map-screen" }, layout.area);
@@ -622,6 +624,7 @@ const screens = {
       },
       destroy() {
         clearTimeout(bannerTimer);
+        push.destroy();
         layout.destroy();
         map?.destroy();
       },
@@ -633,8 +636,9 @@ const screens = {
     const card = etaCard({ head: h("div", { class: "eta-head" }, icon("dot", 20), h("span", {}, "곧 도착해요")), accent: true, art: "p04" });
     const rows = carRows();
     rows.el.classList.add("inset");
+    const push = pushControl(h);
     const top = h("div", { class: "float-top" }, card.el);
-    const layout = mapLayout({ top, sheet: { body: [rows.el], more: [routeButton()] } });
+    const layout = mapLayout({ top, sheet: { body: [rows.el, push.el], more: [routeButton()] } });
     let map = null;
 
     const el = h("section", { class: "screen map-screen" }, layout.area);
@@ -651,6 +655,7 @@ const screens = {
         map.update(mapView(v));
       },
       destroy() {
+        push.destroy();
         layout.destroy();
         map?.destroy();
       },
@@ -846,6 +851,7 @@ async function start() {
     if (!isEnded()) {
       api("/open", {}).catch(() => {}); // 링크 확인 — 운전자에게 "OO님이 픽업 위치를 확인했어요"
       connectLive();
+      initPush(token); // '도착 알림 받기' — 지원하는 브라우저이고 서버가 켜 두었을 때만 보인다
     }
   } catch (e) {
     failure = e.status === 404 ? "링크를 찾을 수 없어요. 문자의 링크를 다시 눌러 주세요." : "서버에 닿지 않아요. 잠시 뒤 다시 열어 주세요.";
