@@ -34,7 +34,7 @@ WAY_DOMAIN=way.posktop.duckdns.org bash deploy/lightsail/deploy.sh
 
 끝나면 앱 `WayConfig.SERVER_URL` 을 `https://<WAY_DOMAIN>` 으로.
 
-`main` 에 서버 쪽 변경이 들어가면 GitHub Actions(`.github/workflows/server.yml`)가 테스트 뒤 같은 스크립트로 올린다. 필요한 Secret·Variable 은 [README 의 CI/CD](../../README.md#cicd).
+저장소 변수 `WAY_CD_ENABLED` 가 `true` 이면, `main` 에 서버 쪽 변경이 들어갈 때 GitHub Actions(`.github/workflows/server.yml`)가 테스트 뒤 같은 스크립트로 올린다. 필요한 Secret·Variable 과 켜는 순서는 [README 의 CI/CD](../../README.md#cicd).
 
 ## 카카오 로컬 API 키(지정 주정차 금지구역)
 

@@ -1,5 +1,6 @@
 # :server 와 서버가 쓰는 :domain·:data 테스트(CI), Lightsail 배포(CD).
-# 배포는 main 에 push 될 때와 main 에서 손으로 실행할 때만, production 환경을 거쳐 deploy/lightsail/deploy.sh 로 한다.
+# 배포는 main 에서만 production 환경을 거쳐 deploy/lightsail/deploy.sh 로 한다.
+# push 로 배포하려면 저장소 변수 WAY_CD_ENABLED 가 'true' 여야 하고, 손으로 실행할 때는 deploy 를 체크해야 한다.
 name: server
 
 on:
@@ -13,6 +14,8 @@ on:
       # 서버 테스트가 읽고 배포 묶음에도 들어가는 지도
       - 'app/src/main/assets/map/**'
       - 'deploy/lightsail/**'
+      # 배포 안내 문서만 고친 것으로 운영 서버를 다시 띄우지 않는다
+      - '!deploy/lightsail/*.md'
       - 'gradle/**'
       - '*.gradle.kts'
       - 'gradle.properties'
@@ -24,9 +27,9 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: 'main 에서 실행하면 테스트 뒤 Lightsail 에 배포'
+        description: 'main 에서 실행할 때 테스트 뒤 Lightsail 에 배포'
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -79,8 +82,12 @@ jobs:
   deploy:
     name: deploy (Lightsail)
     needs: test
-    # PR 이나 다른 브랜치에서 손으로 실행해도 배포하지 않는다. production 환경의 브랜치 규칙(main)이 한 번 더 막는다
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.deploy)
+    # main 이 아니면 배포하지 않는다. production 환경의 브랜치 규칙(main)이 한 번 더 막는다.
+    # WAY_CD_ENABLED 는 환경에 들어가기 전에 읽으므로 환경 변수가 아니라 저장소 변수여야 한다
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && vars.WAY_CD_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.deploy))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
