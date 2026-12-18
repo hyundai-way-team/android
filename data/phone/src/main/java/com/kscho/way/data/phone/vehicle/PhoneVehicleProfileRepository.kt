@@ -34,7 +34,7 @@ class PhoneVehicleProfileRepository(context: Context, private val fallback: MyVe
     private const val KEY_PLATE = "plate"
     private const val KEY_DRIVER = "driver"
 
-    const val MISSING = "휴대폰에서 내 차 정보를 먼저 저장해 주세요"
+    const val MISSING = "차를 세운 뒤 휴대폰에서 내 차 정보를 저장해 주세요"
 
     val DEMO = MyVehicle(description = "흰색 아반떼", plateNumber = "12가 3456", driverName = "김도윤")
 

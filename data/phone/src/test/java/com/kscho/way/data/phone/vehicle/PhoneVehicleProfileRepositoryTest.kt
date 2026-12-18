@@ -23,7 +23,7 @@ class PhoneVehicleProfileRepositoryTest {
 
     assertNull(repo.current.value)
     val missing = runCatching { repo.myVehicle() }.exceptionOrNull()
-    assertEquals("휴대폰에서 내 차 정보를 먼저 저장해 주세요", missing?.message)
+    assertEquals("차를 세운 뒤 휴대폰에서 내 차 정보를 저장해 주세요", missing?.message)
   }
 
   @Test

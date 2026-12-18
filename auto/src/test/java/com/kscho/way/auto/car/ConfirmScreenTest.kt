@@ -114,7 +114,7 @@ class ConfirmScreenTest {
     rig.vehicle.value = null
     val (screen, _) = open()
 
-    assertEquals(listOf(Fixtures.SEOYEON.displayMaskedPhone, "휴대폰에서 내 차 정보를 먼저 저장해 주세요"), screen.pane().rows[0].texts.map { it.toString() })
+    assertEquals(listOf(Fixtures.SEOYEON.displayMaskedPhone, "차를 세운 뒤 휴대폰에서 내 차 정보를 저장해 주세요"), screen.pane().rows[0].texts.map { it.toString() })
     assertEquals(listOf("다시 확인"), screen.pane().actions.map { it.label })
 
     rig.vehicle.value = Fixtures.VEHICLE
