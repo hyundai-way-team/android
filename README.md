@@ -305,6 +305,7 @@ push 배포는 이 순서로 켭니다.
 - Lightsail 방화벽이 22번 포트를 특정 IP에만 열어 두었다면 GitHub 러너가 붙지 못합니다.
 - 배포하면 `way-server` 컨테이너가 새로 뜹니다. 서버는 픽업을 메모리에만 두어서, 그때 진행 중이던 픽업은 사라집니다.
 - Gradle 캐시는 MIT 라이선스인 `cache-provider: basic`을 씁니다. 캐시는 `develop`·`main`의 `android.yml`만 저장하고, PR과 `server.yml`은 읽기만 합니다.
+- Gradle은 Maven Central보다 Google Cloud Storage에 있는 Maven Central 미러(`maven-central.storage-download.googleapis.com`)를 먼저 봅니다(`settings.gradle.kts`). GitHub 러너는 여러 사람이 IP를 같이 써서 Maven Central이 `429 Too Many Requests`로 막는 일이 잦고, 그러면 캐시가 없는 빌드가 Maven Central에만 있는 Hilt 플러그인을 받지 못해 실패했습니다. 미러에 없는 플러그인은 Gradle Plugin Portal에서, 나머지는 Maven Central에서 받습니다. Pleos SDK(`ai.pleos.*`)는 Pleos 저장소에서만 찾습니다.
 
 ### TMAP
 
