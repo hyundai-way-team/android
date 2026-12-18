@@ -13,6 +13,8 @@ on:
       - 'data/*.gradle.kts'
       # 서버 테스트가 읽고 배포 묶음에도 들어가는 지도
       - 'app/src/main/assets/map/**'
+      # 서버 시험이 서버 응답과 같은지 확인하는 iOS 동승자 화면 JSON 본보기
+      - 'ios/WayKit/Tests/WayPassengerTests/Fixtures/**'
       - 'deploy/lightsail/**'
       # 배포 안내 문서만 고친 것으로 운영 서버를 다시 띄우지 않는다
       - '!deploy/lightsail/*.md'

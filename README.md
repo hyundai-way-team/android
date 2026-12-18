@@ -236,7 +236,7 @@ GitHub Actions 워크플로는 `.github/workflows`에 있습니다. `develop`·`
 | 워크플로 | 하는 일 |
 |---|---|
 | `android.yml` | `./gradlew test assembleDebug`. 서버를 포함한 모든 모듈의 단위 테스트를 하고 디버그 APK를 만듭니다. 모듈 이름을 적지 않아서 새 모듈도 함께 실행됩니다. APK는 실행 결과의 Artifacts(`debug-apks`)에 14일 남습니다. iOS·문서·배포·`tools`·`apk` 파일만 바뀌면 실행되지 않습니다 |
-| `server.yml` | `./gradlew :domain:test :data:test :server:test :server:installDist`. 서버와 서버가 쓰는 domain·data를 테스트하고 서버 실행 파일을 만들어 봅니다. `main`에서는 이어서 Lightsail에 배포할 수 있습니다(아래). 서버·domain·data·지도·배포 파일이나 Gradle 설정이 바뀔 때만 실행되고, `deploy/lightsail`의 문서만 바뀌면 실행되지 않습니다 |
+| `server.yml` | `./gradlew :domain:test :data:test :server:test :server:installDist`. 서버와 서버가 쓰는 domain·data를 테스트하고 서버 실행 파일을 만들어 봅니다. `main`에서는 이어서 Lightsail에 배포할 수 있습니다(아래). 서버·domain·data·지도·배포 파일, 서버 시험이 읽는 iOS 동승자 화면 본보기나 Gradle 설정이 바뀔 때만 실행되고, `deploy/lightsail`의 문서만 바뀌면 실행되지 않습니다 |
 
 배포는 `server.yml`이 테스트를 통과한 뒤 `deploy/lightsail/deploy.sh`로 합니다. 다음 두 경우에만 배포합니다.
 
