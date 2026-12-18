@@ -158,7 +158,11 @@ sequenceDiagram
 presentation ─▶ domain ◀─ data ◀─ data:device
       ▲                              ▲
       └────────────── app ───────────┘
+
+                domain ◀─ data ◀─ data:phone ◀─ auto
 ```
+
+아래 줄은 Android Auto 앱입니다. 화면 모듈 없이 `:auto`가 차 화면과 휴대폰 화면을 함께 갖고, `:data:phone`을 거쳐 같은 domain·data 를 씁니다(Hilt 대신 `AutoGraph`에서 손으로 묶음).
 
 | 모듈 | 하는 일 |
 |---|---|
@@ -231,10 +235,12 @@ adb shell am broadcast --user 10 -a com.kscho.way.debug.CLEAR_PICKUP -p com.ksch
 adb install -r auto/build/outputs/apk/debug/auto-debug.apk
 ```
 
-서버 주소와 시연 모드는 `local.properties`의 `way.serverUrl`·`way.demo`나 `-Pway.serverUrl=…`·`-Pway.demo=true`로 바꿉니다. 기본은 임시 서버 `https://way.posktop.duckdns.org`이고, 디버그 빌드는 로컬 서버 `http://10.0.2.2:8080`도 붙습니다. `way.demo=true`면 앱 안 가짜 서버와 20배속 모의 주행으로 움직이고, 차 화면 첫 줄에 시연용 픽업이 나옵니다.
+서버 주소와 시연 모드는 `local.properties`의 `way.serverUrl`·`way.demo`나 `-Pway.serverUrl=…`·`-Pway.demo=true`로 바꿉니다. 기본은 임시 서버 `https://way.posktop.duckdns.org`입니다. 디버그 빌드는 `10.0.2.2`·`127.0.0.1`의 http 서버도 받으므로, 에뮬레이터에서는 `-Pway.serverUrl=http://10.0.2.2:8080`으로 로컬 서버에 붙습니다. DHU 시험은 실제 휴대폰에서 돌아 `10.0.2.2`가 닿지 않으니, 기본 임시 서버를 쓰거나 `adb reverse tcp:8080 tcp:8080` 뒤 `http://127.0.0.1:8080`을 씁니다. `way.demo=true`면 앱 안 가짜 서버와 20배속 모의 주행으로 움직이고, 차 화면 첫 줄에 시연용 픽업이 나옵니다.
 
 - **픽업 준비는 휴대폰에서 합니다.** 차 화면에서는 글자를 칠 수 없어서, 휴대폰 앱에서 연락처(시스템 선택 화면이라 연락처 권한이 필요 없음)와 픽업 장소, 목적지를 골라 "차 화면에 올려두기"를 누릅니다. 차 화면 홈에는 준비한 픽업, 지난 픽업 순으로 나옵니다.
-- **길 안내는 운전자가 쓰는 내비 앱이 합니다.** 출발하면 `geo:` 목적지를 Android Auto에 넘기고, 도착은 휴대폰 위치가 35m 안에 들어올 때나 "도착했어요"를 누를 때로 봅니다. 탑승은 "탑승 완료" 버튼으로만 받습니다.
+- **"내 차"를 먼저 저장합니다.** 색과 차종, 차 번호, 운전자 이름이 동승자 링크와 출발 문자에 나갑니다. 저장하기 전에는 차 화면에서 출발할 수 없습니다. 시연 모드만 예시 차를 씁니다.
+- **길 안내는 운전자가 쓰는 내비 앱이 합니다.** 서버에 픽업이 만들어지면 `geo:` 목적지를 Android Auto에 넘깁니다. 도착은 위치가 픽업 위치 35m 안에 들어올 때나 "도착했어요"를 누를 때로 봅니다. 탑승은 "탑승 완료" 버튼으로만 받습니다.
+- **위치는 차가 주는 것을 먼저 씁니다.** 차 화면에 떠 있는 앱은 위치에 대해 백그라운드로 취급돼, Android 14부터는 차에서 시작한 픽업의 위치 서비스가 막힐 수 있습니다. 그래서 차 화면이 떠 있는 동안은 Android Auto가 주는 차 위치(CarSensors)를 먼저 쓰고, 없으면 휴대폰 위치를 씁니다. 위치를 하나도 받지 못하면 차 화면에 "도착했어요"를 누르라고 나옵니다. 휴대폰에서 정확한 위치를 허용해야 합니다.
 - **링크 문자는 운전자가 직접 보냅니다.** 앱이 문자를 몰래 보내지 않습니다. 출발하면 알림이 뜨고, 알림이나 휴대폰 화면의 "링크 문자 보내기"를 누르면 문구가 채워진 문자 앱이 열립니다.
 
 차 없이 시험할 때는 Desktop Head Unit(DHU)을 씁니다.
@@ -271,7 +277,7 @@ WAY_MAP_DIR=app/src/main/assets/map server/build/install/server/bin/server
 ./gradlew :domain:test :data:test :data:phone:testDebugUnitTest :presentation:map:testDebugUnitTest :presentation:drive:testDebugUnitTest :app:testDebugUnitTest :auto:testDebugUnitTest :server:test
 ```
 
-`:data:phone`과 `:auto`의 화면 시험은 Robolectric(Android 15, SDK 35)과 Car App Library `app-testing`으로 JVM에서 돕니다.
+`:data:phone`과 `:auto` 시험은 Robolectric(Android 15, SDK 35)으로 JVM에서 돌고, 차 화면은 Car App Library `app-testing`으로 시험합니다. 시험용 호스트는 한 작업에 템플릿 5개라는 한도를 세지 않아서, `:auto` 시험의 `HostQuota`가 실제 호스트처럼 세어 홈부터 탑승·취소까지 5개를 넘지 않는지 봅니다.
 
 ## 데이터와 라이선스
 
