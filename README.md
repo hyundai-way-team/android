@@ -304,7 +304,7 @@ TMAP 키가 없어도 모든 기능이 돌아갑니다. 남은 시간은 서버�
 
 - **Android 웹 푸시:** 동승자 웹의 대기 화면과 곧 도착 화면에 "도착 알림 받기" 버튼이 있습니다. 누르고 알림을 허용하면 차가 곧 도착할 때, 도착했을 때, 도착 예정 시간이 바뀌었을 때 브라우저를 닫아 두어도 알림이 옵니다. 서버가 JDK만으로 RFC 8291(aes128gcm) 암호화와 VAPID(RFC 8292) 서명을 해서 푸시 서비스에 보냅니다. 같은 소식은 픽업 상태가 실제로 바뀐 순간 한 번만 보냅니다. 구독은 서버 메모리에 링크마다 3개까지 두고, 타거나 픽업이 끝나거나 12시간 정리 때, 또는 푸시 서비스가 404·410으로 답하면 지웁니다. 구독 주소는 알려진 푸시 서비스(FCM, Mozilla, Windows, Apple)만 받습니다. 링크 토큰은 푸시 서비스가 읽을 수 있는 `Topic` 머리글에 넣지 않고 `status`로 고정합니다. 키가 없으면 버튼을 숨깁니다. iPhone Safari는 홈 화면에 추가한 웹 앱만 웹 푸시를 받아서, iPhone 동승자에게는 App Clip을 씁니다.
 - **iPhone App Clip(`WayClip`):** 링크를 누르면 설치 없이 동승자 화면(지도, 남은 거리와 시간, 차량, 픽업 위치, 대기 타이머)이 뜹니다. App Clip은 뒤에서 일할 수 없어서 화면이 앞에 있을 때만 실시간 연결을 열고, 곧 도착이나 도착으로 바뀌는 순간 지역 알림을 띄웁니다. Info.plist의 `NSAppClipRequestEphemeralUserNotification` 덕분에 8시간 동안은 묻지 않고 알림을 받습니다. 열면 운전자 화면에 "링크 확인"이 뜨고(`POST /api/p/{token}/open`), 알림이나 앱 전환기로 다시 열면 주소 없이 뜨므로 마지막 링크를 12시간 기억합니다. 앱을 깔면 링크가 App Clip 대신 앱으로 오기 때문에 WAY 앱도 같은 화면을 시트로 엽니다(App Review 2.5.16). 화면과 서버 연결은 WayKit `WayPassenger`·`WayPassengerUI`에 있고 App Clip과 앱이 함께 씁니다. 동승자 화면 상태 JSON 본보기(`ios/WayKit/Tests/WayPassengerTests/Fixtures`)는 서버 시험이 서버 응답과 같은지 보고, Swift 시험이 같은 파일을 읽습니다.
-- **연결 파일과 배너:** 서버의 `GET /.well-known/apple-app-site-association`이 App Clip(`appclips`)과 앱의 `/p/*` 유니버설 링크(`applinks`)를 알립니다. 값이 없으면 404입니다. App Store 번호나 App Clip 번들 ID가 있으면 동승자 페이지에 Smart App Banner(`apple-itunes-app`, `app-clip-display=card`)를 넣습니다. 메시지 앱이 링크를 App Clip 카드로 보여 주려면 이 태그가 있어야 합니다.
+- **연결 파일과 배너:** 서버의 `GET /.well-known/apple-app-site-association`이 App Clip(`appclips`)과 앱의 `/p/*` 유니버설 링크(`applinks`)를 알립니다. 값이 없으면 404입니다. App Store 번호나 App Clip 번들 ID가 있으면 동승자 페이지에 Smart App Banner(`apple-itunes-app`, `app-clip-display=card`)와 링크 미리보기 그림(`og:image`, `/web/icons/og-way.png`)을 함께 넣습니다. 메시지 앱은 이 두 태그를 보고 링크를 App Clip 카드로 보여 줍니다. 그림 주소는 `WAY_PUBLIC_URL`로 만듭니다.
 
 | 서버 환경 변수 | 뜻 |
 |---|---|
@@ -337,7 +337,7 @@ Lightsail에서는 `~/way/push.env`와 `~/way/apple.env`에 넣습니다([deploy
 3. **서버:** VAPID 키를 `push.env`에, App ID를 `apple.env`에 넣습니다. 도메인이 리다이렉트 없이 https로 연결 파일을 줘야 합니다. 도메인은 App Clip 권한, 연결 파일, App Store Connect에 함께 들어가서 바꾸면 새 빌드와 심사가 필요합니다. 임시 도메인(`way.posktop.duckdns.org`)을 계속 쓸지 첫 업로드 전에 정합니다.
 4. **APNs 키:** App Clip이 뒤에 있을 때도 알림을 받으려면 APNs 푸시가 있어야 합니다. 이번에는 만들지 않았고, 앞에 있을 때의 지역 알림만 있습니다.
 5. **실제 기기:** Android 휴대폰 Chrome에서 실제 도메인으로 알림 받기를 해 봅니다. iPhone(iOS 17 이상, 개발자 모드)에는 개발 서명한 App Clip을 한 번 실행해 두고, 설정 > 개발자 > Local Experiences에 `https://way.posktop.duckdns.org/p/`를 등록한 뒤 실제 픽업 링크의 QR 코드로 엽니다. 메시지 앱의 App Clip 카드와 Safari 배너는 App Store에 낸 뒤에야 뜹니다.
-6. **App Store Connect:** 앱 레코드(App Store 번호), TestFlight 업로드, App Clip 경험 등록.
+6. **App Store Connect:** 앱 레코드(App Store 번호), TestFlight 업로드, App Clip 경험 등록. App Clip 카드 그림을 정하면 보통 링크 미리보기 그림도 같은 그림으로 씁니다. 그때 `server/src/main/resources/web/icons/og-way.png`를 바꿉니다.
 
 ### 테스트
 

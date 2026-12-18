@@ -87,7 +87,7 @@ WAY_APPLE_APPCLIP_BUNDLE_ID=com.kscho.way.ios.Clip
 WAY_APPLE_APP_STORE_ID=<App Store Connect 의 앱 번호, 없으면 빈칸>
 ```
 
-뒤의 두 값은 동승자 페이지에 Smart App Banner 를 넣는다. 메시지 앱에서 링크를 App Clip 카드로 띄우려면 이 태그가 있어야 한다.
+뒤의 두 값은 동승자 페이지에 Smart App Banner 와 링크 미리보기 그림(`og:image`, `https://<도메인>/web/icons/og-way.png`)을 넣는다. 메시지 앱은 이 두 태그를 보고 링크를 App Clip 카드로 띄운다.
 
 ## 내리기
 

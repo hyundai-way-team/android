@@ -53,7 +53,7 @@ import kotlinx.coroutines.SupervisorJob
  * - 동승자 '도착 알림 받기'(웹 푸시): WAY_VAPID_PUBLIC_KEY · WAY_VAPID_PRIVATE_KEY · WAY_VAPID_SUBJECT. 키 쌍은 `server vapid-keys` 로 만든다
  *   (`./gradlew :server:run --args=vapid-keys`). 없으면 웹이 버튼을 숨긴다.
  * - iPhone 동승자 App Clip·앱: WAY_APPLE_APPCLIP_IDS · WAY_APPLE_APP_IDS(/.well-known/apple-app-site-association),
- *   WAY_APPLE_APP_STORE_ID · WAY_APPLE_APPCLIP_BUNDLE_ID(동승자 페이지 Smart App Banner). 없으면 끈다.
+ *   WAY_APPLE_APP_STORE_ID · WAY_APPLE_APPCLIP_BUNDLE_ID(동승자 페이지 Smart App Banner·미리보기 그림). 없으면 끈다.
  */
 fun main(args: Array<String>) {
   if (args.firstOrNull() == "vapid-keys") {
@@ -103,6 +103,7 @@ fun main(args: Array<String>) {
       setting("way.appleAppIds", "WAY_APPLE_APP_IDS"),
       setting("way.appleAppStoreId", "WAY_APPLE_APP_STORE_ID"),
       setting("way.appleAppClipBundleId", "WAY_APPLE_APPCLIP_BUNDLE_ID"),
+      publicUrl = publicUrl,
       log = { m -> println("[App Clip] $m") },
     )
   val deps =

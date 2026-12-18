@@ -57,11 +57,12 @@ class AppleAppSiteTest {
   fun unset_noAssociationFile_andNoBanner() = pageOf(AppleAppSite()) { aasa, page ->
     assertEquals(HttpStatusCode.NotFound, aasa.status)
     assertFalse(page.contains("apple-itunes-app"))
+    assertFalse(page.contains("og:image"))
   }
 
   @Test
   fun set_servesAppClipsAndPassengerLinks_asJsonWithoutRedirect() =
-    pageOf(AppleAppSite.from("ABCDE12345.com.kscho.way.ios.Clip", "ABCDE12345.com.kscho.way.ios", "6740000000", "com.kscho.way.ios.Clip")) { aasa, page ->
+    pageOf(AppleAppSite.from("ABCDE12345.com.kscho.way.ios.Clip", "ABCDE12345.com.kscho.way.ios", "6740000000", "com.kscho.way.ios.Clip", publicUrl = "https://way.example/")) { aasa, page ->
       assertEquals(HttpStatusCode.OK, aasa.status)
       assertEquals("application/json", aasa.headers[HttpHeaders.ContentType]?.substringBefore(';'))
       val json = Json.parseToJsonElement(aasa.bodyAsText()).jsonObject
@@ -72,23 +73,36 @@ class AppleAppSiteTest {
 
       assertTrue(page.contains("""<meta name="apple-itunes-app" content="app-id=6740000000, app-clip-bundle-id=com.kscho.way.ios.Clip, app-clip-display=card" />"""))
       assertTrue(page.indexOf("apple-itunes-app") < page.indexOf("</head>"))
+      // 메시지 앱 미리보기 그림은 배너와 함께, 서버 주소 기준 절대 주소로
+      assertTrue(page.contains("""<meta property="og:image" content="https://way.example/web/icons/og-way.png" />"""))
+      assertTrue(page.indexOf("og:image") < page.indexOf("</head>"))
     }
+
+  @Test
+  fun previewImage_isServedAsPng() = testApplication {
+    application { wayModule(createDeps("https://way.example", mapDir = null)) }
+    val res = client.get(AppleAppSite.PREVIEW_IMAGE_PATH)
+    assertEquals(HttpStatusCode.OK, res.status)
+    assertEquals(ContentType.Image.PNG, res.contentType()?.withoutParameters())
+  }
 
   @Test
   fun onlyTheAppClip_noApplinks_andBannerWithoutStoreId() = pageOf(AppleAppSite.from("ABCDE12345.com.kscho.way.ios.Clip", null, null, "com.kscho.way.ios.Clip")) { aasa, page ->
     val json = Json.parseToJsonElement(aasa.bodyAsText()).jsonObject
     assertEquals(setOf("appclips"), json.keys)
     assertTrue(page.contains("""content="app-clip-bundle-id=com.kscho.way.ios.Clip, app-clip-display=card""""))
+    assertFalse(page.contains("og:image"))
   }
 
   @Test
   fun malformedValues_areDroppedAndLogged() {
     val logs = mutableListOf<String>()
-    val site = AppleAppSite.from("com.kscho.way.ios.Clip, ABCDE12345.com.kscho.way.ios.Clip", " ", "id123", "<script>", log = { logs += it })
+    val site = AppleAppSite.from("com.kscho.way.ios.Clip, ABCDE12345.com.kscho.way.ios.Clip", " ", "id123", "<script>", publicUrl = "https://way.example/\"><script>", log = { logs += it })
     assertEquals(listOf("ABCDE12345.com.kscho.way.ios.Clip"), site.appClipIds)
     assertEquals(emptyList<String>(), site.appIds)
     assertEquals(null, site.appStoreId)
     assertEquals(null, site.bannerMeta())
-    assertEquals(3, logs.size)
+    assertEquals(null, site.previewImageUrl)
+    assertEquals(4, logs.size)
   }
 }
