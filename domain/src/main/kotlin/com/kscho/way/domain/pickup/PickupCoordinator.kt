@@ -188,7 +188,12 @@ class PickupCoordinator(
         inbox.send(PickupEvent.Tick(clock()))
       }
     }
-    listenScope.launch { for (event in inbox) handle(event) }
+    listenScope.launch {
+      for (event in inbox) {
+        if (!isActive) break
+        handle(event)
+      }
+    }
     job = listening
     return listenScope
   }
@@ -198,6 +203,7 @@ class PickupCoordinator(
     job = null
   }
 
+  @Synchronized
   private fun handle(event: PickupEvent) {
     val current = _state.value ?: return
     val now = clock()
