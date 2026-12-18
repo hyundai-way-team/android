@@ -109,7 +109,7 @@ export function pushControl(h) {
     button.hidden = s === "on" || s === "blocked";
     button.disabled = s === "busy";
     const text = {
-      on: "차가 곧 도착하거나 도착하면 알림으로 알려 드려요.",
+      on: "차량이 곧 도착할 때, 도착했을 때, 도착 시간이 바뀌었을 때 알려 드려요.",
       blocked: "브라우저에서 알림이 꺼져 있어요. 설정에서 켤 수 있어요.",
       failed: "알림을 켜지 못했어요. 다시 눌러 주세요.",
     }[s];

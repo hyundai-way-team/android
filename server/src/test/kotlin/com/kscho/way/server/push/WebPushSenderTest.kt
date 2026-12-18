@@ -95,7 +95,7 @@ class WebPushSenderTest {
 
     assertEquals(3, received.size)
     assertEquals(listOf("$origin/push/busy"), service.subscriptions.of("t1").map { it.endpoint })
-    assertEquals("""{"kind":"ARRIVED","title":"차가 픽업 위치에 도착했어요","body":"1분 안에 탑승해 주세요.","url":"https://way.example/p/abc","tag":"way-pickup"}""", browser.decrypt(received.first().body))
+    assertEquals("""{"kind":"ARRIVED","title":"차량이 픽업 위치에 도착했어요","body":"1분 안에 탑승해 주세요.","url":"https://way.example/p/abc","tag":"way-pickup"}""", browser.decrypt(received.first().body))
   }
 
   @Test

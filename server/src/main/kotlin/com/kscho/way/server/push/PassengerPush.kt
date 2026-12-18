@@ -47,7 +47,7 @@ data class PassengerNote(val kind: Kind, val title: String, val body: String, va
 
     fun arrivingSoon(url: String) = PassengerNote(Kind.ARRIVING_SOON, "곧 도착해요", "약 5분 뒤 픽업 위치에 도착해요. 지금 나와서 기다려 주세요.", url)
 
-    fun arrived(waitSeconds: Int, url: String) = PassengerNote(Kind.ARRIVED, "차가 픽업 위치에 도착했어요", "${waitText(waitSeconds)} 안에 탑승해 주세요.", url)
+    fun arrived(waitSeconds: Int, url: String) = PassengerNote(Kind.ARRIVED, "차량이 픽업 위치에 도착했어요", "${waitText(waitSeconds)} 안에 탑승해 주세요.", url)
 
     /** 동승자 웹 P-05 와 같은 말: 60 → '1분', 90 → '1분 30초' */
     fun waitText(seconds: Int): String {
