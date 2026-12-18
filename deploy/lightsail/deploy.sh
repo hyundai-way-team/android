@@ -73,6 +73,9 @@ ok "망 $NET"
 # 카카오 키 파일은 처음 한 번 빈 파일로만 만든다(키는 사람이 직접 넣는다 — README '카카오 로컬 API 키')
 if [ ! -f ~/way/kakao.env ]; then (umask 077 && : > ~/way/kakao.env); fi
 if grep -q '^KAKAO_REST_KEY=.' ~/way/kakao.env; then ok "카카오 키 있음 — 지정 주정차 금지구역 켬"; else warn "카카오 키 없음 — 버스정류장 10m 만"; fi
+# TMAP 키 파일도 같은 방식(README 'TMAP 앱 키'). 없으면 compose 가 멈추므로 빈 파일이라도 둔다
+if [ ! -f ~/way/tmap.env ]; then (umask 077 && : > ~/way/tmap.env); fi
+if grep -q '^TMAP_APP_KEY=.' ~/way/tmap.env; then ok "TMAP 키 있음 — 휴대폰 앱 도착 시간 TMAP"; else warn "TMAP 키 없음 — 휴대폰 앱 도착 시간은 OSRM·직선 어림"; fi
 
 cd ~/way
 docker compose up -d --build 2>&1 | tail -3

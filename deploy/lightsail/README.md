@@ -50,6 +50,19 @@ WAY_DOMAIN=way.posktop.duckdns.org bash deploy/lightsail/deploy.sh
 
 데이터 다시 만들기: `python3 tools/data/build_no_parking_zones.py` (공공데이터포털 표준데이터 + OpenStreetMap 도로 선).
 
+## TMAP 앱 키(휴대폰 앱 도착 시간)
+
+키가 있으면 Android Auto·iPhone 앱이 묻는 `/api/routes/car`(차 → 픽업 위치 거리·시간)를 TMAP 자동차 경로로 답한다. 없으면 공개 OSRM, 그것도 안 되면 직선 어림.
+Free 요금제는 자동차 경로가 하루 1,000건이라, 서버가 하루 900건(`TMAP_DAILY_LIMIT`)까지만 TMAP 에 묻고 같은 물음은 60초 동안 기억한다.
+
+1. [SK open API](https://openapi.sk.com) 가입 → TMAP 상품(Free) 구매 → 앱 키(appKey). 휴대폰 앱에 넣는 키와 따로 받는다.
+2. 서버에만 넣는다. 카카오 키와 같은 방법으로 `~/way/tmap.env` 에 쓰고 컨테이너를 다시 띄운다:
+   ```bash
+   ssh -t -i ~/.ssh/LightsailDefaultKey-ap-northeast-2.pem ubuntu@13.124.198.66 'read -rsp "TMAP 앱 키: " k; echo; umask 077; printf "TMAP_APP_KEY=%s\n" "$k" > ~/way/tmap.env; cd ~/way && docker compose up -d && sleep 15 && docker logs --tail 20 way-server | grep "차 도착 시간"'
+   ```
+   `deploy.sh` 는 이 파일이 없을 때 빈 파일만 만들고 내용은 건드리지 않는다.
+3. 로컬 서버는 `TMAP_APP_KEY=… ./gradlew :server:run`.
+
 ## 내리기
 
 ```bash
