@@ -239,7 +239,7 @@ adb install -r auto/build/outputs/apk/debug/auto-debug.apk
 
 - **픽업 준비는 휴대폰에서 합니다.** 차 화면에서는 글자를 칠 수 없어서, 휴대폰 앱에서 연락처(시스템 선택 화면이라 연락처 권한이 필요 없음)와 픽업 장소, 목적지를 골라 "차 화면에 올려두기"를 누릅니다. 차 화면 홈에는 준비한 픽업, 지난 픽업 순으로 나옵니다.
 - **"내 차"를 먼저 저장합니다.** 색과 차종, 차 번호, 운전자 이름이 동승자 링크와 출발 문자에 나갑니다. 저장하기 전에는 차 화면에서 출발할 수 없습니다. 시연 모드만 예시 차를 씁니다.
-- **길 안내는 운전자가 쓰는 내비 앱이 합니다.** 서버에 픽업이 만들어지면 `geo:` 목적지를 Android Auto에 넘깁니다. 도착은 위치가 픽업 위치 35m 안에 들어올 때나 "도착했어요"를 누를 때로 봅니다. 탑승은 "탑승 완료" 버튼으로만 받습니다.
+- **길 안내는 운전자가 쓰는 내비 앱이 합니다.** 서버에 픽업이 만들어지면 `geo:` 목적지를 Android Auto에 넘깁니다. TMAP으로 안내받는 방법은 아래 [TMAP](#tmap)에 있습니다. 도착은 위치가 픽업 위치 35m 안에 들어올 때나 "도착했어요"를 누를 때로 봅니다. 탑승은 "탑승 완료" 버튼으로만 받습니다.
 - **위치는 차가 주는 것을 먼저 씁니다.** 차 화면에 떠 있는 앱은 위치에 대해 백그라운드로 취급돼, Android 14부터는 차에서 시작한 픽업의 위치 서비스가 막힐 수 있습니다. 그래서 차 화면이 떠 있는 동안은 Android Auto가 주는 차 위치(CarSensors)를 먼저 쓰고, 없으면 휴대폰 위치를 씁니다. 위치를 하나도 받지 못하면 차 화면에 "도착했어요"를 누르라고 나옵니다. 휴대폰에서 정확한 위치를 허용해야 합니다.
 - **링크 문자는 운전자가 직접 보냅니다.** 앱이 문자를 몰래 보내지 않습니다. 출발하면 알림이 뜨고, 알림이나 휴대폰 화면의 "링크 문자 보내기"를 누르면 문구가 채워진 문자 앱이 열립니다.
 
@@ -271,6 +271,33 @@ WAY_MAP_DIR=app/src/main/assets/map server/build/install/server/bin/server
 
 `WAY_MAP_DIR`는 동승자 웹이 앱과 같은 오프라인 지도를 쓰게 합니다. 서버는 8080 포트로 뜨며, 앱의 `SERVER_URL`을 `http://10.0.2.2:8080`으로 바꾸면 에뮬레이터 앱이 붙습니다. 동승자 웹 주소 끝에 `?demo`를 붙이면 휴대폰 없이 가상 위치로 걸어오는 동승자를 흉내 냅니다. 운영에서는 `WAY_DEV_ROUTES=0`으로 개발용 경로를 끕니다. 임시 서버에 올리는 방법은 [deploy/lightsail/README.md](deploy/lightsail/README.md)에 있습니다.
 
+### TMAP
+
+TMAP 키가 없어도 모든 기능이 돌아갑니다. 키가 없으면 지금과 똑같이 움직입니다.
+
+- **남은 시간은 서버가 계산합니다.** Android Auto와 iPhone 앱은 픽업 위치까지 남은 거리와 시간을 서버 `GET /api/routes/car`에 60초마다 묻고, 그 사이에는 다가간 만큼 줄여서 씁니다. 서버는 `TMAP_APP_KEY`가 있으면 TMAP 자동차 경로로 답하고, 키가 없거나 실패하면 공개 OSRM으로, 그것도 안 되면 직선거리의 1.3배를 초속 7m로 달린다고 어림합니다. 응답의 `source`(`tmap`, `osrm`, `estimate`)로 어느 쪽이 답했는지 알 수 있습니다. 휴대폰이 서버에 닿지 않거나 8초 넘게 기다리면 휴대폰이 직선 어림을 씁니다.
+- **무료량은 서버 한곳에서 지킵니다.** TMAP Free 요금제는 자동차 경로가 하루 1,000건입니다. 서버는 한국 날짜로 하루 900건(`TMAP_DAILY_LIMIT`)까지만 TMAP에 묻고, 429를 받으면 그날은 묻지 않습니다. 같은 물음(약 50m 칸)은 60초 동안 기억하고, 접속 IP 하나가 1분에 60번 넘게 물으면 직선 어림만 줍니다. 키는 서버에만 두고 로그에는 켜졌는지만 남깁니다.
+- **Android 휴대폰 화면:** 준비한 픽업과 진행 중인 픽업에 "TMAP으로 안내" 버튼이 있습니다. TMAP이 깔려 있으면 길안내 링크를 열고, 없으면 Play 스토어의 TMAP을 엽니다. 차 화면에서는 TMAP을 직접 고를 수 없습니다. Android Auto는 `ACTION_NAVIGATE`를 운전자가 차에서 마지막에 쓴 내비 앱에 넘기므로, 차 화면에서 TMAP을 한 번 열어 두면 TMAP이 받습니다.
+- **iPhone · CarPlay:** 휴대폰 화면의 "길 안내"에서 TMAP과 지도(Apple 지도)를 고릅니다. 처음에는 지도입니다. TMAP을 골랐고 TMAP이 깔려 있으면 CarPlay에서 출발할 때 TMAP 스킴을 차 화면에 엽니다. 없으면 Apple 지도로 엽니다.
+- **링크 두 가지:** 공식 링크 `https://apis.openapi.sk.com/tmap/app/routes`는 앱 키가 필요하고 브라우저를 거쳐 열려서 휴대폰 화면에서만 씁니다. 키가 없거나 CarPlay에서는 `tmap://?rGoName=…&rGoX=<경도>&rGoY=<위도>`를 씁니다. 이 스킴은 공식 문서에 없고 블로그와 커뮤니티에 나오는 방식입니다. 주소는 `:data`와 WayKit의 `TmapLinks`가 만들고, 두 쪽이 같은 글자를 만드는지 시험합니다.
+
+키는 커밋하지 않습니다.
+
+| 어디 | 넣는 곳 |
+|---|---|
+| 서버 | 환경 변수 `TMAP_APP_KEY`. Lightsail은 `~/way/tmap.env`([deploy/lightsail/README.md](deploy/lightsail/README.md)) |
+| Android `:auto` | `local.properties`의 `tmap.appKey`. `BuildConfig.TMAP_APP_KEY`로 들어갑니다 |
+| iPhone | `ios/Config/Secrets.example.xcconfig`를 같은 폴더에 `Secrets.xcconfig`로 복사하고 `TMAP_APP_KEY`를 채웁니다 |
+
+서버 시험은 TMAP 대신 이 컴퓨터 안의 작은 HTTP 서버와 응답 본보기(`server/src/test/resources/tmap`)로 돌아서 키가 필요 없습니다.
+
+사람이 해야 하는 일:
+
+1. SK open API(https://openapi.sk.com)에 가입하고 약관에 동의한 뒤 TMAP 상품(Free)을 구매해 앱 키를 받습니다. 서버용과 앱용 키를 따로 받는 것이 좋습니다.
+2. 서버 키는 Lightsail `tmap.env`에, 앱 키는 각자 `local.properties`와 `Secrets.xcconfig`에 넣습니다.
+3. 약관에서 경로 응답을 잠깐 저장해도 되는지(서버가 60초 기억합니다) 확인합니다.
+4. 실제 기기에서 확인합니다. TMAP이 깔린 Android 휴대폰에서 "TMAP으로 안내"가 길안내를 여는지, DHU나 차에서 TMAP을 한 번 연 뒤 WAY 출발이 TMAP으로 가는지, iPhone과 CarPlay에서 `tmap://` 스킴이 TMAP 길안내를 여는지 봅니다. 셋 다 TMAP 앱이 있어야 해서 아직 확인하지 못했습니다.
+
 ### 테스트
 
 ```bash
@@ -291,7 +318,7 @@ WAY_MAP_DIR=app/src/main/assets/map server/build/install/server/bin/server
 | `Way/CarPlay` | 위 화면 내용을 CarPlay 템플릿(목록·정보·알림)으로 보여 줍니다 |
 | `Way/Phone` · `Way/Platform` | 연락처 고르기, Apple 지도 장소 검색, 픽업 준비, 위치·알림 권한, 문자 작성 화면, 한국어 음성 안내 |
 
-Xcode 26.2 이상이 필요합니다. 휴대폰에서 동승자와 픽업 장소(목적지는 고르지 않아도 됩니다)를 골라 "준비한 픽업"으로 저장하면 CarPlay 첫 화면에 나옵니다(진행 중인 픽업이 있으면 그 아래). 출발 문자에 차 설명과 번호가 들어가므로, 데모 모드가 아니면 "내 차" 정보를 먼저 저장해야 픽업을 준비할 수 있습니다. 차에서는 고르고 출발만 누릅니다. 출발하면 서버에 픽업을 만든 뒤 Apple 지도에 길안내를 넘깁니다. iOS는 앱이 문자를 대신 보낼 수 없어서, 출발 문자는 휴대폰 화면이 앞에 있으면 작성 화면을 띄우고 아니면(차 화면에서 출발했을 때) 알림을 띄워 운전자가 보내게 합니다. 도착 시간 변경과 곧 도착 소식은 동승자 웹이 실시간으로 받으므로 문자를 보내지 않습니다. 진행 중인 픽업은 휴대폰에서도 취소하거나 끝낼 수 있어서, CarPlay가 끊겨도 위치 추적을 멈출 수 있습니다.
+Xcode 26.2 이상이 필요합니다. 휴대폰에서 동승자와 픽업 장소(목적지는 고르지 않아도 됩니다)를 골라 "준비한 픽업"으로 저장하면 CarPlay 첫 화면에 나옵니다(진행 중인 픽업이 있으면 그 아래). 출발 문자에 차 설명과 번호가 들어가므로, 데모 모드가 아니면 "내 차" 정보를 먼저 저장해야 픽업을 준비할 수 있습니다. 차에서는 고르고 출발만 누릅니다. 출발하면 서버에 픽업을 만든 뒤 고른 길 안내 앱(처음에는 Apple 지도, TMAP도 고를 수 있음)에 길안내를 넘깁니다. iOS는 앱이 문자를 대신 보낼 수 없어서, 출발 문자는 휴대폰 화면이 앞에 있으면 작성 화면을 띄우고 아니면(차 화면에서 출발했을 때) 알림을 띄워 운전자가 보내게 합니다. 도착 시간 변경과 곧 도착 소식은 동승자 웹이 실시간으로 받으므로 문자를 보내지 않습니다. 진행 중인 픽업은 휴대폰에서도 취소하거나 끝낼 수 있어서, CarPlay가 끊겨도 위치 추적을 멈출 수 있습니다.
 
 ```bash
 open ios/Way.xcodeproj
@@ -301,7 +328,7 @@ open ios/Way.xcodeproj
 
 - **CarPlay 권한(entitlement):** `com.apple.developer.carplay-driving-task`는 Apple 승인을 받아야 실제 기기 서명에 넣을 수 있습니다. 승인 전에 기기 빌드가 서명에서 막히지 않도록 `Config/Way.entitlements`는 시뮬레이터 빌드에만 붙습니다(`CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]`). 시뮬레이터 빌드에 이 권한이 들어가는 것까지는 확인했습니다. 다만 Apple 안내서는 시뮬레이터에서도 CarPlay를 지원하는 프로비저닝 프로파일이 필요하다고 해서, 승인 전에 CarPlay 창에 WAY가 나오는지는 아직 확인하지 못했습니다. 승인을 받으면 조건을 빼고 CarPlay 권한이 든 프로파일로 서명합니다.
 - **서버 주소:** 기본값은 `Config/Way.xcconfig`의 임시 서버 `https://way.posktop.duckdns.org`입니다. 바꾸려면 git에 올라가지 않는 `ios/Config/Local.xcconfig`에 `WAY_SERVER_URL = http:/$()/localhost:8080`처럼 적습니다(`//`는 xcconfig에서 주석이라 `/$()/`로 씁니다). 실행 인자 `-WAYServerURL <주소>`가 이보다 먼저입니다.
-- **데모 모드:** 실행 인자 `-WAYDemoMode YES`(스킴의 Arguments에 꺼진 채로 들어 있습니다)나 `Local.xcconfig`의 `WAY_DEMO_MODE = YES`로 켭니다. 서버와 GPS 대신 앱 안 가짜 서버와 신촌 모의 주행을 쓰고, CarPlay 첫 화면에 데모 픽업과 지난 픽업 두 건이 나옵니다. 데모 모드에서는 Apple 지도를 열지 않습니다.
+- **데모 모드:** 실행 인자 `-WAYDemoMode YES`(스킴의 Arguments에 꺼진 채로 들어 있습니다)나 `Local.xcconfig`의 `WAY_DEMO_MODE = YES`로 켭니다. 서버와 GPS 대신 앱 안 가짜 서버와 신촌 모의 주행을 쓰고, CarPlay 첫 화면에 데모 픽업과 지난 픽업 두 건이 나옵니다. 데모 모드에서는 지도 앱을 열지 않습니다.
 
 ### iOS 테스트
 
@@ -322,5 +349,6 @@ xcodebuild -project ios/Way.xcodeproj -scheme Way -destination 'platform=iOS Sim
 - 버스정류장: 국토교통부 전국 버스정류장 위치정보(공공데이터포털 15067528, 이용허락범위 제한 없음), `tools/data/build_bus_stops.py`
 - 지정 주정차 금지구역: 전국주정차금지(지정)구역표준데이터(공공데이터포털 15034542)와 그 도로의 OpenStreetMap 선, `tools/data/build_no_parking_zones.py`. 구역 끝 위치는 카카오 로컬 API로 그때그때 찾습니다.
 - 길 찾기: FOSSGIS 공개 OSRM(`routing.openstreetmap.de`, OpenStreetMap)
+- 휴대폰 앱 도착 시간: 서버에 키가 있으면 TMAP 자동차 경로 API(SK open API)
 - 글꼴: Pretendard (SIL Open Font License, `app/src/main/assets/licenses/Pretendard-OFL.txt`)
 - 지도 그리기: MapLibre Native Android, MapLibre GL JS
