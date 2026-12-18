@@ -314,6 +314,42 @@ push 배포는 이 순서로 켭니다.
 
 `:data:phone`과 `:auto` 시험은 Robolectric(Android 15, SDK 35)으로 JVM에서 돌고, 차 화면은 Car App Library `app-testing`으로 시험합니다. 시험용 호스트는 한 작업에 템플릿 5개라는 한도를 세지 않아서, `:auto` 시험의 `HostQuota`가 실제 호스트처럼 세어 홈부터 탑승·취소까지 5개를 넘지 않는지 봅니다.
 
+## iPhone · CarPlay
+
+`ios/`에는 같은 픽업 흐름을 iPhone과 CarPlay로 옮긴 네이티브 앱이 있습니다. 픽업 규칙과 서버 연결은 Swift 패키지 `ios/WayKit`에 있고, 앱 프로젝트 `ios/Way.xcodeproj`는 화면과 기기 연동만 맡습니다.
+
+| 위치 | 하는 일 |
+|---|---|
+| `WayKit` `WayDomain` | `:domain`을 Swift로 옮긴 것. 픽업 규칙(`PickupRules`)과 진행(`PickupCoordinator`), 안내 문구, 정차 금지 판단 |
+| `WayKit` `WayData` | URLSession 서버 API, 동승자 상태 WebSocket, 지난 픽업 파일, 휴대폰 위치로 남은 시간을 어림하는 `PhoneNavigator`, 데모용 가짜 서버와 모의 주행 |
+| `WayKit` `WayCarScreens` | 차 화면 흐름(첫 화면 → 확인 → 출발 → 픽업 화면)과 다시 그리기 규칙. CarPlay 없이 테스트합니다 |
+| `Way/CarPlay` | 위 화면 내용을 CarPlay 템플릿(목록·정보·알림)으로 보여 줍니다 |
+| `Way/Phone` · `Way/Platform` | 연락처 고르기, Apple 지도 장소 검색, 픽업 준비, 위치·알림 권한, 문자 작성 화면, 한국어 음성 안내 |
+
+Xcode 26.2 이상이 필요합니다. 휴대폰에서 동승자와 픽업 장소(목적지는 고르지 않아도 됩니다)를 골라 "준비한 픽업"으로 저장하면 CarPlay 첫 화면에 나옵니다(진행 중인 픽업이 있으면 그 아래). 출발 문자에 차 설명과 번호가 들어가므로, 데모 모드가 아니면 "내 차" 정보를 먼저 저장해야 픽업을 준비할 수 있습니다. 차에서는 고르고 출발만 누릅니다. 출발하면 서버에 픽업을 만든 뒤 Apple 지도에 길안내를 넘깁니다. iOS는 앱이 문자를 대신 보낼 수 없어서, 출발 문자는 휴대폰 화면이 앞에 있으면 작성 화면을 띄우고 아니면(차 화면에서 출발했을 때) 알림을 띄워 운전자가 보내게 합니다. 도착 시간 변경과 곧 도착 소식은 동승자 웹이 실시간으로 받으므로 문자를 보내지 않습니다. 진행 중인 픽업은 휴대폰에서도 취소하거나 끝낼 수 있어서, CarPlay가 끊겨도 위치 추적을 멈출 수 있습니다.
+
+```bash
+open ios/Way.xcodeproj
+```
+
+시뮬레이터에서 `Way` 스킴을 iPhone 17로 실행한 뒤, Simulator 메뉴 I/O > External Displays > CarPlay로 CarPlay 창을 엽니다.
+
+- **CarPlay 권한(entitlement):** `com.apple.developer.carplay-driving-task`는 Apple 승인을 받아야 실제 기기 서명에 넣을 수 있습니다. 승인 전에 기기 빌드가 서명에서 막히지 않도록 `Config/Way.entitlements`는 시뮬레이터 빌드에만 붙습니다(`CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]`). 시뮬레이터 빌드에 이 권한이 들어가는 것까지는 확인했습니다. 다만 Apple 안내서는 시뮬레이터에서도 CarPlay를 지원하는 프로비저닝 프로파일이 필요하다고 해서, 승인 전에 CarPlay 창에 WAY가 나오는지는 아직 확인하지 못했습니다. 승인을 받으면 조건을 빼고 CarPlay 권한이 든 프로파일로 서명합니다.
+- **서버 주소:** 기본값은 `Config/Way.xcconfig`의 임시 서버 `https://way.posktop.duckdns.org`입니다. 바꾸려면 git에 올라가지 않는 `ios/Config/Local.xcconfig`에 `WAY_SERVER_URL = http:/$()/localhost:8080`처럼 적습니다(`//`는 xcconfig에서 주석이라 `/$()/`로 씁니다). 실행 인자 `-WAYServerURL <주소>`가 이보다 먼저입니다.
+- **데모 모드:** 실행 인자 `-WAYDemoMode YES`(스킴의 Arguments에 꺼진 채로 들어 있습니다)나 `Local.xcconfig`의 `WAY_DEMO_MODE = YES`로 켭니다. 서버와 GPS 대신 앱 안 가짜 서버와 신촌 모의 주행을 쓰고, CarPlay 첫 화면에 데모 픽업과 지난 픽업 두 건이 나옵니다. 데모 모드에서는 Apple 지도를 열지 않습니다.
+
+### iOS 테스트
+
+```bash
+(cd ios/WayKit && swift test)
+```
+
+```bash
+xcodebuild -project ios/Way.xcodeproj -scheme Way -destination 'platform=iOS Simulator,name=iPhone 17' test
+```
+
+앞의 것은 맥에서 WayKit만, 뒤의 것은 시뮬레이터에서 앱 테스트와 WayKit 테스트를 함께 돌립니다. GitHub Actions(`.github/workflows/ios.yml`)는 `ios/` 아래가 바뀔 때 둘 다 돌립니다.
+
 ## 데이터와 라이선스
 
 - 지도: © OpenMapTiles © OpenStreetMap contributors (ODbL). 타일은 OpenFreeMap에서 한 번 받아 `tools/map/build_offline_map.py`로 만듭니다.
