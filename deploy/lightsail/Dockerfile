@@ -1,5 +1,5 @@
 # Way 임시 서버 — 포스크탑 Lightsail 에 함께 띄운다.
-# 빌드는 맥에서(./gradlew :server:installDist) 끝내고 결과물만 넣는다 — 2GB 서버에서 Gradle 을 돌리지 않으려고.
+# 빌드는 맥이나 CI 러너에서(./gradlew :server:installDist) 끝내고 결과물만 넣는다 — 2GB 서버에서 Gradle 을 돌리지 않으려고.
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 COPY server/ /app/
