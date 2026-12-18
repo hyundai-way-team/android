@@ -1,0 +1,106 @@
+package com.kscho.way.auto.car
+
+import com.kscho.way.auto.pickup.WayFormat
+import com.kscho.way.domain.model.passenger.LocationSharing
+import com.kscho.way.domain.model.passenger.PassengerStatus
+import com.kscho.way.domain.pickup.PickupPhase
+import com.kscho.way.domain.pickup.PickupPolicy
+import com.kscho.way.domain.pickup.PickupState
+
+enum class PickupAction(val label: String) {
+  ARRIVED("도착했어요"),
+  BOARDED("탑승 완료"),
+  CALL("전화하기"),
+  CANCEL("픽업 취소"),
+  TO_DESTINATION("목적지 안내"),
+  FINISH("끝내기"),
+}
+
+data class PickupCard(
+  val phase: PickupPhase,
+  val title: String,
+  val lines: List<Line>,
+  val actions: List<PickupAction>,
+  val stripAction: PickupAction?,
+) {
+  data class Line(val title: String, val text: String)
+}
+
+object PickupCards {
+  fun of(state: PickupState): PickupCard {
+    val name = state.plan.passenger.callName
+    val point = PickupCard.Line(state.plan.pickupPoint.description.title, "픽업 위치")
+    val passenger = PickupCard.Line("$name 님", passengerLine(state.passenger))
+    return when (state.phase) {
+      PickupPhase.DRIVING ->
+        PickupCard(
+          phase = state.phase,
+          title = "$name 님 픽업",
+          lines = listOf(remaining(state), passenger, point),
+          actions = listOf(PickupAction.ARRIVED, PickupAction.BOARDED),
+          stripAction = PickupAction.CANCEL,
+        )
+      PickupPhase.WAITING ->
+        PickupCard(
+          phase = state.phase,
+          title = "$name 님 픽업",
+          lines = listOf(waiting(state), passenger, point),
+          actions = if (state.callOffered) listOf(PickupAction.CALL, PickupAction.BOARDED) else listOf(PickupAction.BOARDED),
+          stripAction = PickupAction.CANCEL,
+        )
+      PickupPhase.BOARDED -> {
+        val destination = state.plan.destination
+        PickupCard(
+          phase = state.phase,
+          title = "탑승 완료",
+          lines =
+            listOf(
+              PickupCard.Line("$name 님이 탑승했어요", if (state.nextCanceled) "안내를 마쳤어요" else "곧 다음 안내로 이어 가요"),
+              destination?.let { PickupCard.Line("목적지 · ${it.name}", state.destinationArrivalAtMillis?.let { at -> "${WayFormat.clock(at)} 도착 예정" } ?: it.address) }
+                ?: PickupCard.Line("목적지 없음", "기본 지도 앱으로 이어 가요"),
+            ),
+          actions = if (destination != null && !state.nextCanceled) listOf(PickupAction.TO_DESTINATION, PickupAction.FINISH) else listOf(PickupAction.FINISH),
+          stripAction = null,
+        )
+      }
+    }
+  }
+
+  fun passengerLine(status: PassengerStatus): String {
+    val walk = status.walk
+    val base =
+      when {
+        walk != null -> "걸어오는 중 · 도보 ${WayFormat.duration(walk.seconds)}"
+        status.sharing == LocationSharing.SHARING -> "위치를 공유하고 있어요"
+        status.sharing == LocationSharing.DECLINED -> "링크를 확인했어요 · 위치는 공유하지 않아요"
+        status.sharing == LocationSharing.ENDED -> "위치 공유가 끝났어요"
+        status.linkOpened -> "링크를 확인했어요"
+        else -> "아직 링크를 열지 않았어요"
+      }
+    return if (status.late) "$base · 조금 늦는대요" else base
+  }
+
+  private fun remaining(state: PickupState): PickupCard.Line {
+    val seconds = state.remainingSeconds
+    val title = if (seconds == null) "픽업 위치로 가는 중" else "픽업 위치까지 ${WayFormat.duration(seconds)}"
+    return PickupCard.Line(title, "${WayFormat.clock(state.arrivalAtMillis)} 도착 예정")
+  }
+
+  private fun waiting(state: PickupState): PickupCard.Line {
+    val until = (state.arrivedAtMillis ?: state.arrivalAtMillis) + PickupPolicy.WAIT_SECONDS * 1000L
+    return PickupCard.Line("${WayFormat.clockWithSeconds(until)} 까지 기다려요", "픽업 위치에 도착했어요")
+  }
+}
+
+class RefreshPolicy(private val minIntervalMillis: Long = MIN_INTERVAL_MILLIS) {
+  fun waitMillis(shown: PickupCard?, next: PickupCard, shownAtMillis: Long, nowMillis: Long): Long? =
+    when {
+      shown == null || next.phase != shown.phase -> 0L
+      next == shown -> null
+      else -> (shownAtMillis + minIntervalMillis - nowMillis).coerceAtLeast(0L)
+    }
+
+  companion object {
+    const val MIN_INTERVAL_MILLIS = 10_000L
+  }
+}
