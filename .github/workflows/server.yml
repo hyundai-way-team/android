@@ -32,9 +32,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  # PR 실행만 끊는다. main 실행은 배포 중일 수 있어 끊지 않고 차례로 돈다
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # PR 만 같은 그룹으로 묶어 새 커밋이 오면 앞 실행을 끊는다.
+  # push·손 실행은 실행마다 그룹이 달라, 승인을 기다리는 배포가 있어도 다음 테스트가 막히지 않는다
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -43,6 +44,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@v6
         with:
@@ -78,11 +81,14 @@ jobs:
     environment:
       name: production
       url: https://${{ vars.WAY_DOMAIN }}
+    # 배포는 한 번에 하나만 한다. 기다리는 배포가 있을 때 새 배포가 오면 GitHub 이 기다리던 것을 취소해 최신 main 만 남는다
     concurrency:
       group: server-deploy-production
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@v6
         with:
