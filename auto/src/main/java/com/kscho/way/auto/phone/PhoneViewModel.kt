@@ -43,8 +43,7 @@ class PhoneViewModel(app: Application) : AndroidViewModel(app) {
   private val _prepare = MutableStateFlow(PrepareState())
   val prepare: StateFlow<PrepareState> = _prepare.asStateFlow()
 
-  private val _vehicle = MutableStateFlow(graph.vehicles.load())
-  val vehicle: StateFlow<MyVehicle> = _vehicle.asStateFlow()
+  val vehicle: StateFlow<MyVehicle?> = graph.vehicles.current
 
   private var search: Job? = null
   private var destinationSearch: Job? = null
@@ -105,10 +104,7 @@ class PhoneViewModel(app: Application) : AndroidViewModel(app) {
 
   fun cancelPickup() = coordinator.cancel()
 
-  fun saveVehicle(vehicle: MyVehicle) {
-    graph.vehicles.save(vehicle)
-    _vehicle.value = vehicle
-  }
+  fun saveVehicle(vehicle: MyVehicle) = graph.vehicles.save(vehicle)
 
   private suspend fun places(query: String): List<Place> {
     if (query.isBlank()) return emptyList()

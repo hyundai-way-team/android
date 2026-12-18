@@ -15,7 +15,6 @@ import com.kscho.way.auto.FakeHistory
 import com.kscho.way.auto.FakePickups
 import com.kscho.way.auto.FakePlaces
 import com.kscho.way.auto.FakeRestrictions
-import com.kscho.way.auto.FakeVehicles
 import com.kscho.way.auto.Fixtures
 import com.kscho.way.auto.pickup.PickupCandidate
 import com.kscho.way.auto.pickup.PreparedPickupStore
@@ -29,6 +28,7 @@ import com.kscho.way.data.phone.navigation.StraightLineRouteEstimator
 import com.kscho.way.domain.gateway.Clock
 import com.kscho.way.domain.model.geo.LatLng
 import com.kscho.way.domain.model.pickup.PickupPlan
+import com.kscho.way.domain.model.vehicle.MyVehicle
 import com.kscho.way.domain.pickup.PickupCoordinator
 import com.kscho.way.domain.usecase.pickup.CheckPickupPointUseCase
 import java.io.File
@@ -37,6 +37,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.robolectric.Shadows.shadowOf
 
@@ -52,6 +53,7 @@ class CarRig(attachToCar: Boolean = true, demo: PickupCandidate? = null, needsLo
   val restrictions = FakeRestrictions()
   val errors = mutableListOf<String>()
   val texts = mutableListOf<PendingText>()
+  val vehicle = MutableStateFlow<MyVehicle?>(Fixtures.VEHICLE)
   var started = 0
 
   var here: LatLng? = Fixtures.CAR
@@ -84,7 +86,7 @@ class CarRig(attachToCar: Boolean = true, demo: PickupCandidate? = null, needsLo
       history = history,
       prepared = prepared,
       checkPickupPoint = CheckPickupPointUseCase(FakePlaces(), restrictions, navigator, Clock { now }),
-      vehicles = FakeVehicles(),
+      vehicle = vehicle,
       handoff = handoff,
       location = carLocation,
       scope = scope,

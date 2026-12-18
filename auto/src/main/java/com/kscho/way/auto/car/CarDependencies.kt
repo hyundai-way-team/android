@@ -9,17 +9,17 @@ import com.kscho.way.domain.model.vehicle.MyVehicle
 import com.kscho.way.domain.pickup.PickupCoordinator
 import com.kscho.way.domain.pickup.PickupState
 import com.kscho.way.domain.repository.history.PickupHistoryRepository
-import com.kscho.way.domain.repository.vehicle.VehicleProfileRepository
 import com.kscho.way.domain.usecase.pickup.CheckPickupPointUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.StateFlow
 
 class CarDependencies(
   val coordinator: PickupCoordinator,
   val history: PickupHistoryRepository,
   val prepared: PreparedPickupStore,
   private val checkPickupPoint: CheckPickupPointUseCase,
-  private val vehicles: VehicleProfileRepository,
+  val vehicle: StateFlow<MyVehicle?>,
   val handoff: CarNavigationHandoff,
   val location: CarLocation,
   private val scope: CoroutineScope,
@@ -28,8 +28,7 @@ class CarDependencies(
   val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
   private val onPickupStarted: () -> Unit = {},
 ) {
-  suspend fun check(candidate: PickupCandidate): Pair<PickupPointCheck, MyVehicle> =
-    checkPickupPoint(candidate.point, candidate.place) to vehicles.myVehicle()
+  suspend fun check(candidate: PickupCandidate): Pair<PickupPointCheck, MyVehicle?> = checkPickupPoint(candidate.point, candidate.place) to vehicle.value
 
   suspend fun start(candidate: PickupCandidate, plan: PickupPlan): PickupState {
     val state = scope.async { coordinator.start(plan) }.await()

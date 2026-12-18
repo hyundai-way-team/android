@@ -20,7 +20,6 @@ import com.kscho.way.domain.repository.history.PickupHistoryRepository
 import com.kscho.way.domain.repository.pickup.PickupRepository
 import com.kscho.way.domain.repository.place.PlaceRepository
 import com.kscho.way.domain.repository.restriction.StopRestrictionRepository
-import com.kscho.way.domain.repository.vehicle.VehicleProfileRepository
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.CompletableDeferred
@@ -105,8 +104,4 @@ class FakeRestrictions(var zones: List<RestrictedZone> = emptyList()) : StopRest
     gate?.await()
     return if (fail) ApiState.Fail(FailState(500, "정차 구간 서버 오류")) else ApiState.Success(zones)
   }
-}
-
-class FakeVehicles : VehicleProfileRepository {
-  override suspend fun myVehicle() = Fixtures.VEHICLE
 }

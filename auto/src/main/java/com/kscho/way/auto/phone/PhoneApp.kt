@@ -173,17 +173,18 @@ private fun Places(places: List<Place>, choose: (Place) -> Unit) {
 }
 
 @Composable
-private fun Vehicle(vehicle: MyVehicle, save: (MyVehicle) -> Unit) {
-  var description by rememberSaveable(vehicle) { mutableStateOf(vehicle.description) }
-  var plate by rememberSaveable(vehicle) { mutableStateOf(vehicle.plateNumber) }
-  var driver by rememberSaveable(vehicle) { mutableStateOf(vehicle.driverName) }
+private fun Vehicle(vehicle: MyVehicle?, save: (MyVehicle) -> Unit) {
+  var description by rememberSaveable(vehicle) { mutableStateOf(vehicle?.description.orEmpty()) }
+  var plate by rememberSaveable(vehicle) { mutableStateOf(vehicle?.plateNumber.orEmpty()) }
+  var driver by rememberSaveable(vehicle) { mutableStateOf(vehicle?.driverName.orEmpty()) }
   Section("내 차") {
-    Text("동승자 링크에 보여요. 차를 찾기 쉽게 적어 주세요.", style = MaterialTheme.typography.bodySmall)
+    Text("동승자 링크와 출발 문자에 보여요. 차를 찾기 쉽게 적어 주세요.", style = MaterialTheme.typography.bodySmall)
+    if (vehicle == null) Text("저장해야 차 화면에서 출발할 수 있어요.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("색과 차종") }, singleLine = true)
     OutlinedTextField(plate, { plate = it }, Modifier.fillMaxWidth(), label = { Text("차 번호") }, singleLine = true)
     OutlinedTextField(driver, { driver = it }, Modifier.fillMaxWidth(), label = { Text("운전자 이름") }, singleLine = true)
     Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-      Button(onClick = { save(MyVehicle(description.trim(), plate.trim(), driver.trim())) }, enabled = description.isNotBlank() && plate.isNotBlank()) { Text("저장") }
+      Button(onClick = { save(MyVehicle(description.trim(), plate.trim(), driver.trim())) }, enabled = description.isNotBlank() && plate.isNotBlank() && driver.isNotBlank()) { Text("저장") }
     }
   }
 }

@@ -88,6 +88,20 @@ class HomeScreenTest {
   }
 
   @Test
+  fun savingMyCarOnThePhone_removesTheReminderAtOnce() {
+    rig.vehicle.value = null
+    val (controller, rows) = show()
+    assertEquals("내 차 정보가 필요해요", rows.first().title.toString())
+    assertTrue(rows.first().onClickDelegate == null)
+
+    rig.vehicle.value = Fixtures.VEHICLE
+    rig.idle()
+
+    val list = (controller.templatesReturned.last() as ListTemplate).singleList!!
+    assertTrue(list.items.none { (it as Row).title.toString() == "내 차 정보가 필요해요" })
+  }
+
+  @Test
   fun missingLocationPermission_isAskedOnlyWhileParked() {
     rig.close()
     rig = CarRig(needsLocation = true)

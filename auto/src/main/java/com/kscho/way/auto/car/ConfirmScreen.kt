@@ -12,6 +12,7 @@ import androidx.car.app.model.Template
 import androidx.lifecycle.lifecycleScope
 import com.kscho.way.auto.pickup.PickupCandidate
 import com.kscho.way.auto.pickup.WayFormat
+import com.kscho.way.data.phone.vehicle.PhoneVehicleProfileRepository
 import com.kscho.way.domain.model.pickup.PickupPlan
 import com.kscho.way.domain.model.pickup.PickupPointCheck
 import com.kscho.way.domain.model.restriction.StopRestriction
@@ -21,7 +22,7 @@ import kotlinx.coroutines.launch
 
 class ConfirmScreen(carContext: CarContext, private val deps: CarDependencies, private val candidate: PickupCandidate) : Screen(carContext) {
   private sealed interface Check {
-    data class Ready(val check: PickupPointCheck, val vehicle: MyVehicle) : Check
+    data class Ready(val check: PickupPointCheck, val vehicle: MyVehicle?) : Check
 
     data class Failed(val message: String) : Check
   }
@@ -68,7 +69,8 @@ class ConfirmScreen(carContext: CarContext, private val deps: CarDependencies, p
     val ready = shown as? Check.Ready
     val passenger = candidate.passenger
     val pane = Pane.Builder()
-    pane.addRow(row("${passenger.callName} 님", passenger.displayMaskedPhone))
+    val noVehicle = ready != null && ready.vehicle == null
+    pane.addRow(row("${passenger.callName} 님", passenger.displayMaskedPhone, *if (noVehicle) arrayOf(PhoneVehicleProfileRepository.MISSING) else emptyArray()))
     pane.addRow(row("픽업 위치", ready?.check?.point?.description?.title ?: candidate.pointTitle))
     pane.addRow(row("정차 규제", *verdict(shown)))
     val destination = candidate.destination?.let { "목적지 · ${it.name}" } ?: "목적지 없음"
@@ -76,7 +78,7 @@ class ConfirmScreen(carContext: CarContext, private val deps: CarDependencies, p
     pane.addRow(row("도착 예정", eta, destination))
     when {
       busy != null -> Unit
-      ready != null && ready.check.canConfirm -> pane.addAction(action("출발") { start(ready) })
+      ready != null && ready.check.canConfirm && !noVehicle -> pane.addAction(action("출발") { start(ready) })
       else -> pane.addAction(action("다시 확인") { retry() })
     }
     return pane.build()
@@ -95,11 +97,12 @@ class ConfirmScreen(carContext: CarContext, private val deps: CarDependencies, p
     }
 
   private fun start(ready: Check.Ready) {
-    if (busy != null) return
+    val vehicle = ready.vehicle
+    if (busy != null || vehicle == null) return
     busy = Busy.STARTING
     invalidate()
     val check = ready.check
-    val plan = PickupPlan(candidate.passenger, candidate.place, check.point, check.restriction, check.route, ready.vehicle, candidate.destination)
+    val plan = PickupPlan(candidate.passenger, candidate.place, check.point, check.restriction, check.route, vehicle, candidate.destination)
     lifecycleScope.launch {
       try {
         deps.start(candidate, plan)

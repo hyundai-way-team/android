@@ -45,6 +45,15 @@ class HomeItemsTest {
   }
 
   @Test
+  fun withoutMyCar_saysWhereToSaveIt_aboveThePickups() {
+    val items = HomeItems.of(null, prepared, null, recent, needsLocation = false, needsVehicle = true)
+
+    assertEquals(HomeItem.VehicleMissing, items.first())
+    assertEquals("차를 세운 뒤 휴대폰 WAY 앱의 '내 차'에 저장해 주세요", items.first().text)
+    assertEquals(4, items.size)
+  }
+
+  @Test
   fun list_isCutAtSixRows() {
     val many = (1..10).map { Fixtures.record("r-$it", Fixtures.SEOYEON, AT_0900 - it * day) }
 

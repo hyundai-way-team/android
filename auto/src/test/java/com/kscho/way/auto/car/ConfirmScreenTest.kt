@@ -110,6 +110,22 @@ class ConfirmScreenTest {
   }
 
   @Test
+  fun withoutMyCar_cannotStart_untilItIsSavedOnThePhone() {
+    rig.vehicle.value = null
+    val (screen, _) = open()
+
+    assertEquals(listOf(Fixtures.SEOYEON.displayMaskedPhone, "휴대폰에서 내 차 정보를 먼저 저장해 주세요"), screen.pane().rows[0].texts.map { it.toString() })
+    assertEquals(listOf("다시 확인"), screen.pane().actions.map { it.label })
+
+    rig.vehicle.value = Fixtures.VEHICLE
+    screen.pane().actions.single().click()
+    rig.idle()
+
+    assertEquals(1, screen.pane().rows[0].texts.size)
+    assertEquals(listOf("출발"), screen.pane().actions.map { it.label })
+  }
+
+  @Test
   fun serverRefusal_keepsTheConfirmScreen_andTellsTheDriver() {
     rig.pickups.failCreate = true
     val (screen, _) = open()

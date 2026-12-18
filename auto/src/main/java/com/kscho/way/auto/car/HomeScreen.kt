@@ -26,7 +26,8 @@ class HomeScreen(carContext: CarContext, private val deps: CarDependencies) : Sc
     lifecycleScope.launch {
       repeatOnLifecycle(Lifecycle.State.STARTED) {
         val active = deps.coordinator.state.map { it?.id to it?.phase }.distinctUntilChanged()
-        combine(active, deps.prepared.current) { _, _ -> }.collect {
+        val vehicle = deps.vehicle.map { it != null }.distinctUntilChanged()
+        combine(active, deps.prepared.current, vehicle) { _, _, _ -> }.collect {
           recent =
             try {
               deps.history.recent(HomeItems.MAX)
@@ -44,7 +45,7 @@ class HomeScreen(carContext: CarContext, private val deps: CarDependencies) : Sc
   override fun onGetTemplate(): Template {
     val template = ListTemplate.Builder().setTitle("WAY 픽업").setHeaderAction(Action.APP_ICON)
     val recent = recent ?: return template.setLoading(true).build()
-    val items = HomeItems.of(deps.coordinator.state.value, deps.prepared.current.value, deps.demo, recent, deps.needsLocation())
+    val items = HomeItems.of(deps.coordinator.state.value, deps.prepared.current.value, deps.demo, recent, deps.needsLocation(), deps.vehicle.value == null)
     val list = ItemList.Builder().setNoItemsMessage("차를 세운 뒤 휴대폰의 WAY 앱에서 픽업을 준비해 주세요")
     items.forEach { list.addItem(row(it)) }
     return template.setSingleList(list.build()).build()
@@ -56,6 +57,7 @@ class HomeScreen(carContext: CarContext, private val deps: CarDependencies) : Sc
       is HomeItem.Active -> row.setOnClickListener { screenManager.push(PickupScreen(carContext, deps)) }
       is HomeItem.Start -> row.setOnClickListener { screenManager.push(ConfirmScreen(carContext, deps, item.candidate)) }
       HomeItem.LocationPermission -> row.setOnClickListener(ParkedOnlyOnClickListener.create { askLocation() })
+      HomeItem.VehicleMissing -> Unit
     }
     return row.build()
   }

@@ -14,6 +14,11 @@ sealed interface HomeItem {
 
   data class Start(val candidate: PickupCandidate, override val title: String, override val text: String) : HomeItem
 
+  data object VehicleMissing : HomeItem {
+    override val title = "내 차 정보가 필요해요"
+    override val text = "차를 세운 뒤 휴대폰 WAY 앱의 '내 차'에 저장해 주세요"
+  }
+
   data object LocationPermission : HomeItem {
     override val title = "정확한 위치 권한이 필요해요"
     override val text = "차를 세운 뒤 누르면 휴대폰에서 허용할 수 있어요"
@@ -29,9 +34,11 @@ object HomeItems {
     demo: PickupCandidate?,
     recent: List<PickupRecord>,
     needsLocation: Boolean,
+    needsVehicle: Boolean = false,
   ): List<HomeItem> {
     val items = mutableListOf<HomeItem>()
     if (needsLocation) items += HomeItem.LocationPermission
+    if (needsVehicle && active == null) items += HomeItem.VehicleMissing
     if (active != null) {
       items += HomeItem.Active("${active.plan.passenger.callName} 님 픽업 중", phase(active.phase))
       return items

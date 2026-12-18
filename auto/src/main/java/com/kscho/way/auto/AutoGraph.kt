@@ -64,7 +64,7 @@ class AutoGraph(private val app: Application, val config: AutoConfig) {
     if (config.demo) SimulatedNavigator(scope, clock) else PhoneNavigator(location, StraightLineRouteEstimator(), handoff, scope, clock)
 
   val messenger = PhoneMessenger(TextNotification(app), log = { Log.i("WayText", it) })
-  val vehicles = PhoneVehicleProfileRepository(app)
+  val vehicles = PhoneVehicleProfileRepository(app, fallback = if (config.demo) PhoneVehicleProfileRepository.DEMO else null)
   val prepared = PreparedPickupStore(File(app.filesDir, PREPARED_FILE))
   private val places = PlaceRepositoryImpl(open = { app.assets.open(PlaceIndexReader.ASSET_PATH) }, origin = { location.last })
   val history: PickupHistoryRepository =
@@ -93,7 +93,7 @@ class AutoGraph(private val app: Application, val config: AutoConfig) {
       history = history,
       prepared = prepared,
       checkPickupPoint = checkPickupPoint,
-      vehicles = vehicles,
+      vehicle = vehicles.current,
       handoff = handoff,
       location = location,
       scope = scope,
