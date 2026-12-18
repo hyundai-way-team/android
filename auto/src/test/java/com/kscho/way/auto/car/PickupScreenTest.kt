@@ -107,7 +107,7 @@ class PickupScreenTest {
   }
 
   @Test
-  fun boarded_offersDestinationGuidance_whichHandsOverAndReturnsHome() {
+  fun boarded_offersDestinationGuidance_whichHandsOverAtOnce_andTheAutoConnectClosesThePickup() {
     action("탑승 완료").click()
     rig.idle()
     assertEquals(listOf("목적지 안내", "끝내기"), actions().map { it.label })
@@ -119,20 +119,22 @@ class PickupScreenTest {
     val navigate = handed().single()
     assertEquals(CarContext.ACTION_NAVIGATE, navigate.action)
     assertTrue(navigate.dataString!!, navigate.dataString!!.startsWith("geo:37.56015,126.93685?q="))
+    rig.advance(6_000)
     assertNull(rig.coordinator.state.value)
+    assertEquals(1, handed().size)
     assertTrue(rig.screens.top === home)
   }
 
   @Test
-  fun finishAfterBoarding_endsWithoutStartingTheNextGuidance() {
+  fun finishAfterBoarding_connectsToTheDestinationLikeThePleosApp_andReturnsHome() {
     action("탑승 완료").click()
     rig.idle()
 
     action("끝내기").click()
-    rig.advance(30_000)
+    rig.idle()
 
     assertNull(rig.coordinator.state.value)
-    assertTrue(handed().isEmpty())
+    assertEquals(CarContext.ACTION_NAVIGATE, handed().single().action)
     assertTrue(rig.screens.top === home)
   }
 

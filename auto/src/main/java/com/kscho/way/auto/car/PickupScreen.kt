@@ -78,11 +78,8 @@ class PickupScreen(
       PickupAction.BOARDED -> coordinator.confirmBoarded(BoardingSource.MANUAL)
       PickupAction.CALL -> call()
       PickupAction.CANCEL -> screenManager.push(CancelScreen(carContext, deps))
-      PickupAction.TO_DESTINATION -> coordinator.connectNext()
-      PickupAction.FINISH -> {
-        coordinator.cancelNext()
-        coordinator.finish()
-      }
+      PickupAction.TO_DESTINATION -> coordinator.continueToDestination()
+      PickupAction.FINISH -> coordinator.finish()
     }
   }
 
