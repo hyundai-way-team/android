@@ -6,8 +6,6 @@ import androidx.car.app.model.MessageTemplate
 import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
-import androidx.car.app.testing.TestAppManager
-import androidx.car.app.testing.TestCarContext
 
 class HostQuota {
   private class Entry(val screen: Screen, var used: Int, var last: Template)
@@ -45,8 +43,6 @@ class HostQuota {
 
   companion object {
     const val LIMIT = 5
-
-    fun of(car: TestCarContext): HostQuota = HostQuota().replay(car.getCarService(TestAppManager::class.java).templatesReturned.map { it.first to it.second })
 
     @Suppress("DEPRECATION")
     fun isRefresh(previous: Template, next: Template): Boolean =

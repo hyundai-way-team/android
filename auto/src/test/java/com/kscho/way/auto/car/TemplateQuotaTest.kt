@@ -1,5 +1,7 @@
 package com.kscho.way.auto.car
 
+import androidx.car.app.Screen
+import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.MessageTemplate
 import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
@@ -34,7 +36,7 @@ class TemplateQuotaTest {
   @After
   fun tearDown() = rig.close()
 
-  private fun sent(): List<Pair<androidx.car.app.Screen, Template>> = rig.car.getCarService(TestAppManager::class.java).templatesReturned.map { it.first to it.second }
+  private fun sent(): List<Pair<Screen, Template>> = rig.car.getCarService(TestAppManager::class.java).templatesReturned.map { it.first to it.second }
 
   private fun quota() = HostQuota().replay(sent())
 
@@ -50,7 +52,7 @@ class TemplateQuotaTest {
     rig.prepared.save(PickupCandidate.prepared(Fixtures.SEOYEON, Fixtures.VILLA, Fixtures.YONSEI))
     ScreenController(HomeScreen(rig.car, rig.deps)).moveToState(Lifecycle.State.RESUMED)
     rig.idle()
-    val rows = (rig.screens.top.onGetTemplate() as androidx.car.app.model.ListTemplate).singleList!!.items.map { it as Row }
+    val rows = (rig.screens.top.onGetTemplate() as ListTemplate).singleList!!.items.map { it as Row }
     rows.first().click()
     rig.idle()
     assertTrue(rig.screens.top is ConfirmScreen)
