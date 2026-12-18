@@ -21,7 +21,7 @@ WAY 설계는 다섯 가지로 심사 규칙에 맞춥니다.
 1. **폰에서 준비하고 차에서 시작합니다.** 동승자 고르기와 약속 장소 검색은 폰 화면에서 합니다. 차 화면에는 준비해 둔 픽업과 최근 픽업 목록만 있습니다. 글자 입력과 검색은 없습니다.
 2. **앱이 문자를 보내지 않습니다.** `SEND_SMS`를 선언하지 않습니다. 링크가 담긴 출발 문자는 폰의 문자 작성 화면을 열어 운전자가 직접 보냅니다. 운행 중 ETA 변경과 곧 도착은 문자가 아니라 서버 알림(`POST /api/pickups/{id}/notifications`)으로 동승자 웹 화면에 반영합니다.
 3. **1분 대기는 끝나는 시각으로 보여 줍니다.** "12:03:30 까지 기다려요"처럼 쓰고, 매초 줄어드는 숫자는 쓰지 않습니다. 화면은 의미 있는 변화가 있을 때만, 10초에 한 번까지만 바꿉니다.
-4. **탑승은 버튼으로 확인합니다.** 폰에는 문 센서가 없습니다. 차 화면의 "탑승 완료"를 누르면 `BoardingSource.MANUAL`로 끝냅니다. 도착도 "도착했어요"로 직접 알릴 수 있습니다.
+4. **탑승은 버튼으로 확인합니다.** 폰에는 문 센서가 없습니다. 차 화면의 "탑승 완료"를 누르면 `BoardingSource.MANUAL`로 탑승을 기록합니다. 5초 뒤 목적지 안내나 기본 내비로 넘어가며 픽업이 끝납니다. 도착도 "도착했어요"로 직접 알릴 수 있습니다.
 5. **길 안내는 다른 내비에 넘깁니다.** WAY는 turn-by-turn 안내를 하지 않습니다. Android Auto는 `CarContext.startCarApp`, CarPlay는 `CPTemplateApplicationScene.open`으로 내비 앱을 엽니다.
 
 ## 1. 어디서 무엇을 하나
@@ -33,7 +33,7 @@ WAY 설계는 다섯 가지로 심사 규칙에 맞춥니다.
 | 픽업 고르기 | "준비한 픽업"으로 저장 | 목록: 준비한 픽업, 최근 픽업 | `CPListTemplate`: 같은 목록 |
 | 출발 확인 | | 동승자 부르는 이름, 픽업 장소, 정차 금지 판정, 예상 시간, [출발] | `CPInformationTemplate`: 같은 내용 |
 | 길 안내 | | `ACTION_NAVIGATE` + `geo:` | `scene.open`으로 Apple 지도 URL |
-| 가는 중, 대기, 탑승 | 진행 중 픽업 보기 | 화면 하나를 제자리에서 갱신 | `CPInformationTemplate` 하나를 제자리에서 갱신 |
+| 가는 중, 대기, 탑승 | 진행 중 픽업 보기 | 화면 하나를 제자리에서 갱신. 본문 버튼 2개, [픽업 취소]는 위쪽 `ActionStrip` | `CPInformationTemplate` 하나를 제자리에서 갱신 |
 | 링크 문자 | "링크 문자 보내기" 버튼, 문자 작성 화면 | 없음 | 없음 |
 | 전화 | | 대기가 15초 남으면 [전화하기], `ACTION_DIAL` | 같은 조건에 [전화하기], `scene.open(tel:)` |
 | 음성 안내 | 폰 TTS(ko-KR)가 차 스피커로 나갑니다. | | |
@@ -63,7 +63,9 @@ Android Auto는 정해진 종류의 앱만 받습니다. Car App Library로 만�
 | 지도 템플릿 | `PlaceListMapTemplate`이나 `MapWithContentTemplate`을 쓸 때만 `androidx.car.app.MAP_TEMPLATES`를 선언합니다. 지도 없이 목록과 Pane만 쓰면 지도 표면 권한과 MR-1(낮·밤 지도)이 빠져 심사 범위가 줄어듭니다. |
 | 문자 권한 | `SEND_SMS`, `READ_SMS` 같은 SMS 권한을 넣지 않습니다(2.5). |
 | 연락처 권한 | 시스템 연락처 선택기만 쓰므로 `READ_CONTACTS`를 선언하지 않습니다. |
-| 위치 | `ACCESS_FINE_LOCATION`, `FOREGROUND_SERVICE_LOCATION`, `location` 유형 포그라운드 서비스를 씁니다. `ACCESS_BACKGROUND_LOCATION`은 요청하지 않습니다(2.6). |
+| 위치 | `ACCESS_FINE_LOCATION`과 `ACCESS_COARSE_LOCATION`을 함께 선언하고 한 번에 요청합니다. FINE만 요청하면 일부 Android 12에서 요청이 무시되고, targetSdk 31 이상이면 Logcat에 오류가 남습니다. 사용자가 대략적인 위치만 주면 35m 도착 판정이 어려우니 "도착했어요"로 진행합니다. |
+| 포그라운드 서비스 | `FOREGROUND_SERVICE`와 `FOREGROUND_SERVICE_LOCATION`을 선언하고 `location` 유형 서비스를 씁니다. `ACCESS_BACKGROUND_LOCATION`은 요청하지 않습니다(2.6). |
+| 알림 | Android 13 이상을 위해 `POST_NOTIFICATIONS`를 선언하고 폰 화면에서 요청합니다. 출발 문자 알림에 씁니다. 거부하면 출발 문자는 폰 화면의 "링크 문자 보내기" 버튼으로만 보낼 수 있습니다. |
 
 ### 2.3 템플릿 5개와 새로고침
 
@@ -75,6 +77,7 @@ Android Auto는 정해진 종류의 앱만 받습니다. Car App Library로 만�
 - 화면을 꺼내면(pop) 꺼낸 만큼 개수가 돌아옵니다. 돌아간 화면은 마지막에 보낸 것과 같은 종류의 템플릿을 보내야 합니다.
 - 런처나 알림으로 앱을 열면 개수가 처음으로 돌아갑니다.
 - 짧은 시간에 여러 번 갱신하면 호스트는 마지막 것만 보여 줍니다.
+- 버튼 수에도 제한이 있습니다. `PaneTemplate` 본문 버튼은 2개까지이고, 그중 주 버튼(`FLAG_PRIMARY`)은 1개까지입니다. 위쪽 `ActionStrip`은 2개까지이고, 글자 버튼은 1개까지입니다. 넘치면 `build()`나 `setActionStrip()`이 `IllegalArgumentException`을 던집니다(car-app 1.8.0 `ActionsConstraints`).
 
 WAY 흐름에 맞춘 권장 구성입니다.
 
@@ -86,12 +89,13 @@ WAY 흐름에 맞춘 권장 구성입니다.
 
 픽업 화면에서 단계가 바뀔 때 제목이나 행 제목까지 바꾸면 매번 한 개씩 셉니다. 가는 중 3, 대기 4, 탑승 5가 되어 여유가 없습니다. 취소 확인 화면을 띄우면 넘칩니다. 그래서 다음을 지킵니다.
 
-1. 픽업 화면의 제목과 행 제목은 단계와 상관없이 고정합니다. 단계마다 행 본문과 버튼만 바꿉니다. 그러면 단계가 바뀌어도 새로고침입니다.
-2. [출발]을 누르면 출발 확인 화면을 꺼내고 픽업 화면을 넣습니다. 확인 화면 위에 쌓지 않으면 한 개를 아낍니다.
-3. 서버 응답을 기다리지 않고 화면을 먼저 바꿉니다(DR-1, 2초). 기다려야 하면 로딩 상태(`setLoading`)를 보냅니다. 로딩 다음 템플릿은 새로고침으로 셉니다.
-4. 개발 중에는 Android Auto 개발자 설정의 **Enable debug overlay**로 남은 개수를 보며 확인합니다.
+1. 픽업 화면의 제목과 행 제목은 단계와 상관없이 고정합니다. 단계마다 행 본문과 버튼만 바꿉니다. 행 개수도 탑승 뒤까지 그대로 둡니다. 그러면 단계가 바뀌어도 새로고침입니다.
+2. 버튼은 본문 2개와 `ActionStrip` 1개로 나눕니다. 가는 중에는 [도착했어요], [탑승 완료]를 본문에 둡니다. 대기 중에는 [탑승 완료]를 두고, 전화 제안 뒤 [전화하기]를 더합니다. 탑승 뒤에는 [목적지 안내], [끝내기]를 둡니다. [픽업 취소]는 탑승 전까지 `ActionStrip`에 둡니다. 버튼은 새로고침 판정에 들어가지 않으니 단계마다 바꿔도 됩니다.
+3. [출발]을 누르면 출발 확인 화면을 꺼내고 픽업 화면을 넣습니다. 확인 화면 위에 쌓지 않으면 한 개를 아낍니다.
+4. 서버 응답을 기다리지 않고 화면을 먼저 바꿉니다(DR-1, 2초). 기다려야 하면 로딩 상태(`setLoading`)를 보냅니다. 로딩 다음 템플릿은 새로고침으로 셉니다.
+5. 개발 중에는 Android Auto 개발자 설정의 **Enable debug overlay**로 남은 개수를 보며 확인합니다.
 
-1분 대기는 끝나는 시각을 행 본문에 한 번 적고 그대로 둡니다. 원형 타이머나 매초 바뀌는 숫자는 쓰지 않습니다(SA-1). 대기 끝을 알림으로 알리려면 `CarAppExtender`를 단 알림만 차 화면에 뜹니다. 알림으로 앱을 열면 템플릿 개수가 처음으로 돌아갑니다.
+1분 대기는 끝나는 시각을 행 본문에 한 번 적고 그대로 둡니다. 원형 타이머나 매초 바뀌는 숫자는 쓰지 않습니다(SA-1). 대기 끝을 차 화면에 알리려면 알림에 `CarAppExtender`를 달고 `CarNotificationManager`로 올립니다. 문서는 `NotificationManager`로 올리지 말라고 합니다. 확장이 없는 알림은 차 화면에 뜨지 않습니다. 알림으로 앱을 열면 템플릿 개수가 처음으로 돌아갑니다.
 
 ### 2.4 다른 앱 열기와 운전 중 제한
 
@@ -119,9 +123,10 @@ WAY는 이렇게 합니다.
 1. `SEND_SMS`를 선언하지 않습니다. 그래서 권한 선언 양식도 낼 필요가 없습니다.
 2. 출발 문자(`PassengerText.Departure`)는 `PickupTexts` 문구 그대로 `ACTION_SENDTO smsto:` 작성 화면에 채웁니다. 운전자가 받는 사람과 내용을 보고 직접 보냅니다. Pleos 앱의 `PleosMessenger`도 같은 방식입니다.
 3. 출발하면 폰에 알림을 띄우고, 누르면 작성 화면이 열립니다. 폰 화면에도 "링크 문자 보내기" 버튼이 있습니다.
-4. 이 알림에는 `CarAppExtender`를 달지 않습니다. `CarAppExtender`가 없는 알림은 차 화면에 뜨지 않습니다. 문자 내용이 차 화면에 나오지 않게 하기 위해서입니다.
-5. ETA 변경(`EtaChanged`)과 곧 도착(`ArrivingSoon`)은 운전 중에 생깁니다. 작성 화면을 열지 않고 기록만 합니다. 동승자 웹 화면은 같은 시점에 서버 알림으로 이미 바뀝니다.
-6. 서버는 문자를 보내지 않고 동승자 번호도 받지 않습니다(`server/src/main/kotlin/com/kscho/way/server/sms/TextLog.kt`). 서버 발송으로 바꾸려면 API에 번호를 더해야 합니다. 문자 대행 계약, 발신번호 등록, 개인정보 문서 변경도 따라옵니다. 지금 설계에서는 하지 않습니다.
+4. 운전자가 폰을 봐야 하므로 [출발] 직후 차 화면에 "안전할 때 휴대폰 알림에서 링크 문자를 보내 주세요" 같은 `CarToast`를 띄웁니다(VI-1). 차 화면에는 문자 내용을 보이지 않습니다.
+5. 이 알림에는 `CarAppExtender`를 달지 않습니다. `CarAppExtender`가 없는 알림은 차 화면에 뜨지 않습니다. 문자 내용이 차 화면에 나오지 않게 하기 위해서입니다.
+6. ETA 변경(`EtaChanged`)과 곧 도착(`ArrivingSoon`)은 운전 중에 생깁니다. 작성 화면을 열지 않고 기록만 합니다. 동승자 웹 화면은 같은 시점에 서버 알림으로 이미 바뀝니다.
+7. 서버는 문자를 보내지 않고 동승자 번호도 받지 않습니다(`server/src/main/kotlin/com/kscho/way/server/sms/TextLog.kt`). 서버 발송으로 바꾸려면 API에 번호를 더해야 합니다. 문자 대행 계약, 발신번호 등록, 개인정보 문서 변경도 따라옵니다. 지금 설계에서는 하지 않습니다.
 
 ### 2.6 위치 권한과 포그라운드 서비스
 
@@ -130,7 +135,7 @@ WAY는 이렇게 합니다.
 - 예외 목록에는 시스템 구성요소, 위젯 조작, 알림 조작, 다른 보이는 앱이 보낸 `PendingIntent` 등이 있습니다. Android Auto 호스트가 붙어 있는 경우는 목록에 없습니다.
 - 그래서 차 화면의 [출발]만으로 위치 서비스를 시작하면 막힐 수 있습니다(확인 필요). Android 14 이상 폰과 DHU에서 Logcat에 `Foreground service started from background can not have location` 경고가 뜨는지 먼저 봅니다. 막히면 둘 중 하나로 바꿉니다.
   - 폰 화면이 보일 때(픽업 준비, 출발 확인) 서비스를 시작합니다.
-  - 알림 버튼으로 시작합니다. 알림 조작은 예외 목록에 있습니다.
+  - 알림 버튼으로 시작합니다. 알림 조작은 예외 목록에 있습니다. 다만 폰 알림을 누르는 일이라 VI-1 안내가 필요합니다. 차 화면 알림(`CarAppExtender`)의 버튼을 누른 경우도 예외에 드는지는 문서에 없습니다(확인 필요).
 - targetSdk 34 이상이면 Play Console **앱 콘텐츠**에서 포그라운드 서비스 유형을 선언합니다. 기능 설명, 중단됐을 때 영향, 기능을 켜는 과정을 보여 주는 영상 링크를 냅니다. 모든 유형이 심사 대상입니다. `location` 유형의 사용 예에는 "주행 안내 또는 운행 추적"이 있습니다.
 - 위치 정책은 포그라운드 서비스를 사용자가 시작한 일의 연장으로 시작하고, 그 일이 끝나면 바로 멈추라고 합니다. WAY는 [출발]에서 시작하고 픽업이 끝나거나 취소되면 멈춥니다.
 - `ACCESS_BACKGROUND_LOCATION`은 요청하지 않습니다. 요청하면 위치 권한 선언 양식, 앱 안의 눈에 띄는 고지, 영상이 더 필요합니다.
@@ -167,7 +172,7 @@ POI 앱이 Play에 실리려면 'Car optimized' 단계 기준을 모두 맞춰�
 | EP-2 | 다시 열면 이전 상태에 최대한 가깝게 돌아갑니다. | 진행 중 픽업이 있으면 픽업 화면으로 바로 엽니다. |
 | SA-1 | 움직이는 그래픽이나 영상을 보이지 않습니다. | 타이머 애니메이션 없이 끝나는 시각만 씁니다. |
 | IU-1 | 이미지는 운전 판단에 도움이 될 때만 씁니다. | 연락처 사진을 보이지 않습니다. 정차 금지 표시 아이콘은 됩니다. |
-| VI-1 | 폰 화면을 봐야 하면 "안전할 때만 폰을 보라"는 안내를 띄웁니다. | 권한 요청이나 폰 확인이 필요할 때 차 화면에 띄웁니다. |
+| VI-1 | Android Auto 전용입니다. 폰 화면을 봐야 하면 "안전할 때만 폰을 보라"는 안내를 띄웁니다. | 권한 요청이 필요할 때, 그리고 [출발] 뒤 출발 문자를 보내야 할 때 차 화면에 띄웁니다(2.5). |
 | AC-1 | 작업을 5화면 이내로 끝냅니다. | 2.3의 구성을 따릅니다. |
 | ST-1 | 자동으로 흐르는 글자를 쓰지 않습니다. | 긴 장소 이름은 줄여 씁니다. |
 | DR-1 | 앱 버튼은 2초 안에 반응합니다. | 서버를 기다리지 않고 화면을 먼저 바꿉니다. |
@@ -176,7 +181,7 @@ POI 앱이 Play에 실리려면 'Car optimized' 단계 기준을 모두 맞춰�
 | IN-1 | 운전자에게 필요한 알림만 띄웁니다. | 차 화면 알림은 대기 끝 같은 픽업 알림만 씁니다. 홍보 알림은 없습니다. |
 | PF-1 | POI 앱은 운전과 관련된 의미 있는 기능을 줍니다. | 차 화면을 픽업 장소, 출발, 도착, 대기, 탑승에 집중합니다. |
 | AD-1, NA-1 | 광고 문구와 알림 광고를 쓰지 않습니다. | 해당 없음을 유지합니다. |
-| DD-1 | 내비 오디오 채널은 내비 앱이 안내에만 씁니다. | 음성 안내에 `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE`를 쓰지 않습니다. |
+| DD-1 | 내비 오디오 채널은 내비 앱이 안내에만 씁니다. Navigation 카테고리 기준이지만 문구가 내비 앱만 쓸 수 있다고 하므로 POI 앱도 따르는 편이 안전합니다. | 음성 안내에 `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE`를 쓰지 않습니다. |
 | MR-1 | 지도를 직접 그리면 낮·밤 지도를 바꿉니다. | 직접 그린 지도를 쓸 때만 해당합니다. |
 | TH-1 | Car App Library 1.9 이상에서 직접 테마를 넣으면 낮·밤 테마를 지원합니다. | 지금 쓰는 1.8.0에서는 해당 없습니다. |
 
@@ -200,7 +205,7 @@ Google은 거절 사유 목록을 따로 공개하지 않습니다. 아래는 �
 
 1. 픽업 앱이 POI가 아니라는 판단(PC-1, PF-1)
 2. 단계가 바뀔 때마다 템플릿을 새로 세어 5개를 넘김(AC-1)
-3. 권한이나 폰 확인이 필요할 때 VI-1 안내가 없음
+3. 권한 요청이나 출발 문자처럼 폰을 봐야 할 때 VI-1 안내가 없음
 4. 심사자가 흐름을 끝까지 가지 못함. 한국 장소, 미국 심사자, 동승자 없음이 겹칩니다(5장).
 5. 서버가 느리거나 꺼져 10초를 넘김(DR-2, DR-3). 지금 서버는 임시 도메인입니다.
 6. 움직이는 요소(SA-1)
@@ -234,7 +239,7 @@ WWDC22 CarPlay 세션은 이렇게 덧붙입니다.
 
 ### 3.2 WAY 화면과 템플릿 깊이
 
-push 스택의 최대 깊이는 루트를 포함해 driving task가 3개입니다. iOS 26.3 이하는 2개입니다. iOS 26.3 이하 iPhone도 지원하려면 루트 하나에 한 번만 push할 수 있습니다.
+driving task 앱의 push 스택은 루트를 포함해 iOS 26.4 이상에서 3개, iOS 26.3 이하에서 2개까지입니다. iOS 26.3 이하 iPhone도 지원하려면 루트 하나에 한 번만 push할 수 있습니다.
 
 | 단계 | 템플릿 | 깊이 |
 |---|---|---|
@@ -271,7 +276,7 @@ CarPlay Developer Guide는 모든 흐름을 iPhone 없이 끝낼 수 있어야 �
 WAY는 이렇게 맞춥니다.
 
 1. 차 화면 문구에 "iPhone에서" 같은 말을 쓰지 않습니다. 준비한 픽업이 없으면 "준비한 픽업이 없어요"처럼만 씁니다.
-2. 출발 문자는 iPhone 로컬 알림을 누르면 `MFMessageComposeViewController`가 열리는 방식입니다. 앱이 앞에 있으면 바로 띄웁니다.
+2. 출발 문자는 iPhone 로컬 알림을 누르면 `MFMessageComposeViewController`가 열리는 방식입니다. 설계는 iPhone 앱이 앞에 있으면 작성 화면을 바로 띄웁니다. 하지만 CarPlay의 [출발]과 함께 iPhone에 작성 화면이 뜨면 HIG의 iPhone 조작 금지와 더 크게 부딪칩니다. 그래서 CarPlay 씬이 연결돼 있을 때는 바로 띄우지 않고, 알림과 iPhone 화면의 "링크 문자 보내기" 버튼만 두기를 권합니다. 이 차이는 CarPlay 구현에서 정합니다.
 3. 이 알림 카테고리에는 `.allowInCarPlay`를 달지 않습니다. 문자 내용이 CarPlay 화면에 나오지 않게 하기 위해서입니다.
 4. 그래도 "CarPlay를 쓰는 중 iPhone에서 문자를 보낸다"는 점은 HIG와 부딪칠 수 있습니다. 출발은 보통 차가 서 있을 때 누르지만, 심사자가 다르게 볼 수 있습니다(확인 필요). 지적을 받으면 [출발]을 iPhone 화면으로 옮깁니다. 그러면 문자 작성은 iPhone을 쓰는 동안에만 일어나고, CarPlay는 가는 중부터 맡습니다.
 5. 준비한 픽업과 지난 픽업 파일은 잠긴 iPhone에서도 읽혀야 합니다. 파일 보호 등급은 기본값(`completeUntilFirstUserAuthentication`)을 그대로 두고 `complete`로 올리지 않습니다. `complete`로 두면 잠긴 iPhone에서 CarPlay 홈 목록이 빕니다.
@@ -364,25 +369,36 @@ App Clip은 Contacts, Messages, MessageUI가 동작하지 않습니다. 위치�
 
 - 픽업을 만들 때(`CreatePickupRequest`): 동승자 이름과 부르는 이름, 픽업 장소 이름·좌표·설명, 도착 예정 시각, 차량 설명과 번호, 운전자 이름과 부르는 이름
 - 운행 중: 운전자 위치와 도착 예정
+- 도착할 때(`ArrivalRequest`): 도착 시각, 기다릴 시간
+- 끝날 때(`CompletePickupRequest`): 탑승 여부, 탑승 시각, 기다린 시간, 픽업 장소를 바꾼 횟수, 탑승 확인 방법
 - 동승자 전화번호는 서버로 가지 않습니다. 문자는 운전자 폰에서 나갑니다.
 - 동승자가 웹 화면에서 위치 공유를 허용하면 동승자 위치가 서버로 갑니다. 이것은 앱이 아니라 웹에서 일어납니다.
+
+서버가 따로 남기는 것도 있습니다.
+
+- 서버는 동승자에게 갈 문구의 사본을 남깁니다. 동승자 이름과 본문(운전자 이름, 차량 번호, 실시간 위치 링크)이 들어 있습니다. 메모리에 최근 200개를 두고, 서버 로그(표준 출력)에도 `[문자 사본]`으로 찍습니다(`server/src/main/kotlin/com/kscho/way/server/sms/TextLog.kt`, `Main.kt`).
+- `WAY_DEV_ROUTES=0`으로 띄우지 않으면 `/dev/sms`, `/api/dev/sms`에서 이 사본을 누구나 볼 수 있습니다. 링크로 운전자 위치까지 열 수 있습니다.
 
 할 일은 다음과 같습니다.
 
 - 개인정보처리방침 URL을 만듭니다. Play 스토어 등록 정보와 App Store Connect, 앱 안에 둡니다.
 - Play 데이터 보안 양식과 App Store 개인정보 항목에 정확한 위치, 이름, 차량 번호를 적습니다. 운전자 위치가 동승자 화면에 보이는 점도 적습니다.
-- 운전자 실시간 위치를 서버를 거쳐 동승자에게 보여 줍니다. 국내 출시 전에 위치정보법 제9조(위치기반서비스사업의 신고) 대상인지 확인합니다. 스토어 심사 항목은 아니지만 출시 조건입니다. 법률 검토가 필요합니다(확인 필요).
+- 심사·운영 서버는 `WAY_DEV_ROUTES=0`으로 띄웁니다. 문자 사본이 남는 서버 로그의 보관 기간을 정해 개인정보처리방침에 적습니다.
+- 운전자 실시간 위치를 서버를 거쳐 동승자에게 보여 주고, 동승자가 허용하면 동승자 위치도 서버로 받습니다. 국내 출시 전에 위치정보법을 검토합니다. 스토어 심사 항목은 아니지만 출시 조건입니다. 법률 검토가 필요합니다(확인 필요).
+  - 제9조(위치기반서비스사업의 신고) 대상인지
+  - 제18조(개인위치정보의 수집): 이용약관에 적고 동의를 받는 일
+  - 제19조(개인위치정보의 이용 또는 제공): 운전자가 정한 동승자에게 위치를 줄 때의 동의, 그리고 줄 때마다 받는 사람·일시·목적을 알리는 일(제19조 제3항)
 - 서버 주소를 팀 소유 도메인으로 옮길지 정합니다. 지금 `way.posktop.duckdns.org`는 임시 서버입니다. 심사 기간에 서버가 느리거나 꺼지면 DR-2, DR-3과 2.1에 걸립니다. App Clip을 만들면 도메인이 서명된 entitlement와 AASA 파일에 들어가 바꾸기 어렵습니다(WAY-12).
 
 ## 5. 심사 안내와 데모
 
 두 스토어 모두 심사자가 흐름을 끝까지 가 볼 수 있어야 합니다. WAY는 로그인이 없고, 동승자가 링크를 열지 않아도 픽업이 끝납니다. 그래서 다음 안내를 붙입니다.
 
-1. 폰 화면에서 연락처 하나를 동승자로 고르고, 장소를 검색해 픽업을 준비합니다(예: 서울역).
-2. Android는 모의 위치 앱으로 서울 안의 위치를 넣습니다. 미국 밖 POI 앱이라 심사자가 모의 GPS 앱을 쓸 수 있어야 합니다.
+1. 폰 화면에서 연락처 하나를 동승자로 고르고, 장소를 검색해 픽업을 준비합니다(예: 서울역). 기기에 연락처가 없으면 하나 만들어 고릅니다. 정차 금지 판정 때문에 시작할 수 없는 장소면 다른 장소를 고릅니다.
+2. Android는 모의 위치 앱으로 서울 안의 위치를 넣습니다. 미국 밖 POI 앱이라 심사자가 모의 GPS 앱을 쓸 수 있어야 합니다. iPhone 심사자는 모의 위치를 넣기 어렵습니다. 한국 밖에서는 예상 시간이 매우 길게 보이지만, 4번의 "도착했어요"로 그대로 진행할 수 있습니다.
 3. 차 화면에서 준비한 픽업을 고르고 [출발]을 누릅니다. 내비 앱이 열립니다.
 4. WAY로 돌아와 "도착했어요"를 누릅니다. 35m 원 안에 실제로 가지 않아도 도착으로 처리됩니다.
-5. 끝나는 시각이 보입니다. "탑승 완료"를 누르고 "끝내기"로 마칩니다.
+5. 끝나는 시각이 보입니다. "탑승 완료"를 누르면 5초 뒤 목적지 안내나 기본 내비로 넘어가며 픽업이 끝납니다. 그 전에 "끝내기"를 누르면 바로 넘어갑니다.
 6. Play에는 포그라운드 서비스 영상을, App Store에는 CarPlay 사용 영상을 붙입니다.
 
 데모 모드 빌드(Android `way.demo=true`, iOS `-WAYDemoMode YES`)는 개발과 DHU·시뮬레이터 시연용입니다. 심사 빌드는 실제 서버를 씁니다. App Store는 데모 계정 대신 데모 모드를 쓰려면 사전 승인이 필요하다고 적습니다(2.1(a)).
@@ -394,12 +410,15 @@ App Clip은 Contacts, Messages, MessageUI가 동작하지 않습니다. 위치�
 - [ ] `:auto`에 `automotive_app_desc`, `com.google.android.gms.car.application`, POI 카테고리 `CarAppService`, `minCarApiLevel`을 선언합니다.
 - [ ] 릴리스 빌드의 `createHostValidator`는 허용 목록을 씁니다. 모든 호스트 허용은 디버그 빌드에만 둡니다.
 - [ ] 지도 템플릿을 쓰면 `androidx.car.app.MAP_TEMPLATES`를 선언합니다. 직접 그린 지도면 MR-1도 챙깁니다.
-- [ ] 홈 → 출발 확인 → 픽업으로 5개 안에 끝냅니다. 픽업 화면의 제목과 행 제목은 고정합니다. debug overlay로 확인합니다.
+- [ ] 홈 → 출발 확인 → 픽업으로 5개 안에 끝냅니다. 픽업 화면의 제목, 행 개수, 행 제목은 고정합니다. debug overlay로 확인합니다.
+- [ ] 픽업 화면 본문 버튼은 2개(주 버튼 1개)까지 둡니다. [픽업 취소]는 `ActionStrip`에 두고, `ActionStrip`의 글자 버튼은 1개만 둡니다.
 - [ ] 대기 화면은 끝나는 시각을 보이고 애니메이션이 없습니다.
 - [ ] `startCarApp` + `ACTION_NAVIGATE` + `geo:`로 내비를 열고 `HostException`을 처리합니다. 이름표가 붙은 `geo:` 형식이 먹는지 DHU에서 봅니다.
 - [ ] 전화는 `ACTION_DIAL` + `tel:`로 엽니다.
 - [ ] 권한 요청이나 폰 확인이 필요할 때 VI-1 안내를 띄웁니다. 연락처 사진을 보이지 않습니다.
+- [ ] [출발] 직후 차 화면에 "안전할 때 휴대폰 알림에서 링크 문자를 보내 주세요" 안내를 띄웁니다(VI-1). 문자 내용은 차 화면에 보이지 않습니다.
 - [ ] `SEND_SMS`를 선언하지 않습니다. 출발 문자 알림에 `CarAppExtender`를 달지 않습니다.
+- [ ] `ACCESS_FINE_LOCATION`과 `ACCESS_COARSE_LOCATION`을 함께 요청하고, Android 13 이상에서는 `POST_NOTIFICATIONS`를 요청합니다. 알림을 거부해도 폰 화면 버튼으로 출발 문자를 보낼 수 있습니다.
 - [ ] 위치는 `location` 포그라운드 서비스로 받습니다. 차 화면에서 시작할 때 막히는지 Android 14 이상에서 봅니다.
 - [ ] Play Console 앱 콘텐츠에 포그라운드 서비스 유형과 영상을 냅니다.
 - [ ] 진행 중 픽업이 있으면 다시 열 때 픽업 화면으로 갑니다(EP-2).
@@ -416,7 +435,7 @@ App Clip은 Contacts, Messages, MessageUI가 동작하지 않습니다. 위치�
 - [ ] 화면 데이터는 10초보다 자주 주기적으로 바꾸지 않습니다.
 - [ ] 장소 검색, 연락처, 문자 작성, 설정을 CarPlay에 두지 않습니다.
 - [ ] CarPlay 문구에 "iPhone에서"를 쓰지 않습니다. 오류도 CarPlay 화면에 알립니다.
-- [ ] 출발 문자 알림 카테고리에 `.allowInCarPlay`를 달지 않습니다.
+- [ ] 출발 문자 알림 카테고리에 `.allowInCarPlay`를 달지 않습니다. CarPlay 씬이 연결돼 있으면 작성 화면을 바로 띄우지 않습니다.
 - [ ] 잠긴 iPhone에서도 준비한 픽업과 지난 픽업을 읽을 수 있게 파일 보호 등급을 기본값으로 둡니다.
 - [ ] 길 안내와 전화는 `CPTemplateApplicationScene.open`으로 엽니다.
 - [ ] App Store 설명에 CarPlay 지원과 범위를 적습니다(2.5.1).
@@ -427,7 +446,8 @@ App Clip은 Contacts, Messages, MessageUI가 동작하지 않습니다. 위치�
 
 - [ ] 개인정보처리방침 URL을 만들고 두 스토어와 앱 안에 둡니다.
 - [ ] 데이터 보안 양식과 App Store 개인정보 항목을 4장 기준으로 채웁니다.
-- [ ] 위치정보법 신고 대상인지 법률 검토를 받습니다.
+- [ ] 심사·운영 서버는 `WAY_DEV_ROUTES=0`으로 띄웁니다. 문자 사본이 남는 서버 로그의 보관 기간을 개인정보처리방침에 적습니다.
+- [ ] 위치정보법 법률 검토를 받습니다. 제9조 신고, 제18조 수집 동의, 제19조 제3자 제공 동의와 통보를 봅니다.
 - [ ] 서버를 팀 소유 도메인으로 옮길지 정합니다.
 
 ## 7. 남은 위험
@@ -437,7 +457,8 @@ App Clip은 Contacts, Messages, MessageUI가 동작하지 않습니다. 위치�
 | 앱 종류 인정 | 둘 다 | 차 화면을 픽업 장소, 출발, 도착, 탑승으로 좁힙니다. | POI·driving task 정의에 딱 맞지 않습니다. CarPlay가 거절되면 Live Activity·위젯만 남습니다. |
 | 템플릿 5개 | Android Auto | 픽업 화면 제목과 행 제목 고정, 출발 확인 바꿔 넣기 | 실제 개수는 debug overlay로 확인해야 합니다. |
 | 차 화면에서 위치 서비스 시작 | Android Auto | 폰 화면이나 알림 버튼에서 시작하는 안 | Android 14 이상에서 막히는지 기기 확인이 필요합니다. |
-| CarPlay 중 iPhone 문자 작성 | CarPlay | 알림을 CarPlay에 띄우지 않음, [출발]을 iPhone으로 옮기는 2안 | 심사자 판단에 달렸습니다. |
+| 운전 중 폰에서 문자 작성 | Android Auto | [출발] 뒤 차 화면 VI-1 안내, 출발 문자 알림은 차 화면에 안 띄움, 폰 화면 버튼 | 심사자가 운전 중 폰 조작 유도로 볼 수 있습니다. |
+| CarPlay 중 iPhone 문자 작성 | CarPlay | 알림을 CarPlay에 띄우지 않음, CarPlay 연결 중에는 작성 화면을 바로 띄우지 않음, [출발]을 iPhone으로 옮기는 2안 | 심사자 판단에 달렸습니다. |
 | 1분 대기 표시 | 둘 다 | 끝나는 시각, 10초 간격 | CarPlay 심사자가 대기 화면 자체를 "자주 갱신되는 정보"로 볼 수 있습니다. |
 | entitlement 처리 기간 | CarPlay | 개발 초기에 요청 | 승인 전에는 기기에서 CarPlay를 볼 수 없습니다. |
 | 다른 내비로 넘기기 | 둘 다 | Android Auto `ACTION_NAVIGATE`, CarPlay `scene.open` | TMAP·Apple 지도가 차 화면에서 길 안내까지 시작하는지 미확인입니다(WAY-15). |
@@ -471,14 +492,16 @@ App Clip은 Contacts, Messages, MessageUI가 동작하지 않습니다. 위치�
 | Android 앱 종류와 POI·Navigation 설명 | 지원 카테고리, 프로젝트 설정 | 확인함 |
 | 템플릿 5개, 새로고침, pop, 초기화 | 템플릿 제한, `Screen` | 확인함 |
 | `PaneTemplate` 새로고침 조건 | `PaneTemplate` | 확인함 |
-| 품질 기준 ID와 문구, 단계(Car optimized) | 차량 앱 품질 | 확인함 |
+| `PaneTemplate` 버튼 수(본문 2개·주 버튼 1개, `ActionStrip` 2개·글자 버튼 1개), 넘치면 `IllegalArgumentException` | car-app 1.8.0 `ActionsConstraints`, `PaneTemplate.Builder` 바이트코드(`javap`) | 확인함 |
+| 품질 기준 ID와 문구, 단계(Car optimized), VI-1은 Android Auto 전용, DD-1은 Navigation 카테고리 | 차량 앱 품질 | 확인함 |
 | 트랙별 차량 심사, 이메일, 앱 액세스, 미국 밖 모의 GPS | 차량 앱 배포 | 확인함 |
 | 심사 중 업데이트 보류, 프로덕션 APK 경고 | 차량 앱 품질 FAQ | 확인함 |
 | `startCarApp` 인텐트, `geo:` 형식, 예외 | `CarContext` | 확인함 |
 | 기본 내비는 마지막으로 연 내비 | 내비 앱 만들기 | 확인함 |
 | 차 화면의 위치는 백그라운드 취급, 호스트 검증 예시 | `CarAppService` | 확인함 |
 | Android 14 위치 포그라운드 서비스 제한과 예외 | 백그라운드 시작 제한 | 확인함 |
-| `CarAppExtender` 없는 알림은 차 화면에 안 뜸 | `CarAppExtender` | 확인함 |
+| `CarAppExtender` 없는 알림은 차 화면에 안 뜸, `CarNotificationManager`로 올림 | `CarAppExtender` | 확인함 |
+| FINE과 COARSE 위치 권한을 함께 요청 | 런타임 위치 권한 | 확인함 |
 | SMS 권한 정책, 차량 예외, 초대 금지, 대안 인텐트 | SMS·통화 기록 권한 | 확인함 |
 | 내용·받는 사람 확인 없는 대리 발송 금지 | 스팸 정책 | 확인함 |
 | 포그라운드 서비스 선언, 위치 권한 정책 | Play 고객센터 두 문서 | 확인함 |
@@ -498,12 +521,15 @@ App Clip은 Contacts, Messages, MessageUI가 동작하지 않습니다. 위치�
 | App Clip 크기, 쓸 수 없는 프레임워크 | App Clip 기능 고르기 | 확인함 |
 | driving task 알림 미표시 보고 | 개발자 포럼 795990 | 확인함 |
 | 서버가 문자를 보내지 않음, 번호를 받지 않음 | `TextLog.kt`, `PickupHub.kt`, `CreatePickupRequest.kt` | 저장소에서 확인함 |
+| 서버로 가는 도착·완료 데이터, 문자 사본(최근 200개, 로그), `WAY_DEV_ROUTES` | `ArrivalRequest.kt`, `CompletePickupRequest.kt`, `TextLog.kt`, `Main.kt`, `WayServer.kt` | 저장소에서 확인함 |
+| 탑승 5초 뒤 목적지 안내나 기본 내비로 넘어감, 탑승 뒤 "끝내기"도 바로 넘어감 | `PickupCoordinator.kt`, `PickupPolicy.kt` | 저장소에서 확인함 |
 | 10초·60초 갱신, 메시지 내용 금지, 모든 흐름 iPhone 없이, 아이콘 숨김 불가, 시뮬레이터에도 프로파일 필요 | CarPlay Developer Guide PDF | 확인 필요. PDF가 10MB를 넘어 이번에 열지 못했습니다. 앞선 조사의 원문 발췌 기준입니다. |
 | `scene.open`이 CarPlay 화면에서 연다 | CarPlay Developer Guide 30쪽 | 확인 필요. 같은 이유로 앞선 조사 기준입니다. |
 | entitlement 요청 권한(Account Holder) | CarPlay 요청 폼 | 확인 필요. 로그인해야 보입니다. |
 | 이름표 붙은 `geo:` 형식, 차 화면에서 시작하는 위치 서비스, DHU `location`의 반영 | DHU, 실기 | 확인 필요. 기기에서 시험해야 합니다. |
 | 한국에서 CarPlay 길 안내 시작, CarPlay 중 위치 수신 | 실차, CarPlay Simulator | 확인 필요 |
 | 위치정보법 제9조 | 국가법령정보센터 | 확인 필요. 조문 제목만 검색으로 확인했습니다. 법률 검토가 필요합니다. |
+| 위치정보법 제18조(수집 동의), 제19조(이용·제3자 제공 동의, 제공마다 통보) | 찾기쉬운 생활법령정보 | 확인 필요. 법제처 안내 글로 내용을 확인했고 조문 원문은 열지 못했습니다. 법률 검토가 필요합니다. |
 
 ## 참고 링크
 
@@ -522,6 +548,7 @@ Android
 - CarContext: https://developer.android.com/reference/androidx/car/app/CarContext
 - CarAppService: https://developer.android.com/reference/androidx/car/app/CarAppService
 - CarAppExtender: https://developer.android.com/reference/androidx/car/app/notification/CarAppExtender
+- 런타임 위치 권한(FINE과 COARSE): https://developer.android.com/develop/sensors-and-location/location/permissions/runtime
 - 백그라운드 포그라운드 서비스 시작 제한: https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
 - Android Auto 개요(신뢰 스토어): https://developer.android.com/training/cars/platforms/android-auto
 - 차량 앱 테스트: https://developer.android.com/training/cars/testing
@@ -552,3 +579,4 @@ Apple
 국내
 
 - 위치정보의 보호 및 이용 등에 관한 법률: https://www.law.go.kr/법령/위치정보의보호및이용등에관한법률
+- 찾기쉬운 생활법령정보(개인위치정보 수집·이용·제공 동의): https://www.easylaw.go.kr/CSA/template/hwp/csm/1702/2-1-2-1/parsed/content.view.html
