@@ -1,4 +1,4 @@
-package com.kscho.way.data.device.vehicle
+package com.kscho.way.data.navigation
 
 import com.kscho.way.domain.model.geo.LatLng
 import org.junit.Assert.assertEquals

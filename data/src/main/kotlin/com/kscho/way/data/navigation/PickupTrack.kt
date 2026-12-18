@@ -1,11 +1,11 @@
-package com.kscho.way.data.device.vehicle
+package com.kscho.way.data.navigation
 
 import com.kscho.way.domain.model.geo.Geo
 import com.kscho.way.domain.model.geo.LatLng
 import com.kscho.way.domain.model.route.NavEvent
 import kotlin.math.roundToInt
 
-internal object PickupTrack {
+object PickupTrack {
   const val POLL_MILLIS = 3_000L
   const val TRIP_REFRESH_MILLIS = 15_000L
   const val ARRIVE_METERS = 35.0
