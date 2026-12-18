@@ -103,13 +103,14 @@ class PushRoutesTest {
     val token = created.token()
     assertEquals(HttpStatusCode.BadRequest, client.postJson("/api/p/$token/push", browser.subscribeJson("http://10.0.0.1/admin")).status)
     assertEquals(HttpStatusCode.BadRequest, client.postJson("/api/p/$token/push", browser.subscribeJson(endpoint).replace(Regex("\"p256dh\":\"[^\"]+\""), "\"p256dh\":\"AAAA\"")).status)
-    assertEquals(0, deps.push!!.subscriptions.of(token).size)
+    val subscriptions = deps.push!!.subscriptions
+    assertEquals(0, subscriptions.of(token).size)
 
     assertEquals(HttpStatusCode.NoContent, client.postJson("/api/p/$token/push", browser.subscribeJson(endpoint)).status)
-    assertEquals(1, deps.push!!.subscriptions.of(token).size)
+    assertEquals(1, subscriptions.of(token).size)
 
     client.postJson("/api/pickups/${created.pickupId}/complete", WayJson.encodeToString(CompletePickupRequest(boarded = true, pickupLocationChanges = 0)))
-    assertEquals(0, deps.push!!.subscriptions.of(token).size)
+    assertEquals(0, subscriptions.of(token).size)
     assertEquals(HttpStatusCode.Gone, client.postJson("/api/p/$token/push", browser.subscribeJson(endpoint)).status)
   }
 

@@ -1,6 +1,5 @@
 package com.kscho.way.server.push
 
-import java.security.interfaces.ECPublicKey
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -40,7 +39,7 @@ class VapidConfigTest {
     assertEquals("https://fcm.googleapis.com", json["aud"]!!.jsonPrimitive.content)
     assertEquals("mailto:way@example.com", json["sub"]!!.jsonPrimitive.content)
     assertTrue(json["exp"]!!.jsonPrimitive.long <= now + 24 * 3600)
-    assertTrue(Es256Jwt.verify(token, WebPushCrypto.publicKey(Base64Url.decode(keys.first)!!) as ECPublicKey))
+    assertTrue(Es256Jwt.verify(token, WebPushCrypto.publicKey(Base64Url.decode(keys.first)!!)))
   }
 
   @Test
