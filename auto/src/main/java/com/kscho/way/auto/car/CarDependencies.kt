@@ -26,6 +26,7 @@ class CarDependencies(
   val demo: PickupCandidate? = null,
   val needsLocation: () -> Boolean = { false },
   val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
+  private val handOffOnStart: Boolean = true,
   private val onPickupStarted: () -> Unit = {},
 ) {
   suspend fun check(candidate: PickupCandidate): Pair<PickupPointCheck, MyVehicle?> = checkPickupPoint(candidate.point, candidate.place) to vehicle.value
@@ -33,6 +34,7 @@ class CarDependencies(
   suspend fun start(candidate: PickupCandidate, plan: PickupPlan): PickupState {
     val state = scope.async { coordinator.start(plan) }.await()
     if (candidate.source == PickupCandidate.Source.PREPARED) prepared.clear()
+    if (handOffOnStart) handoff.navigateTo(plan.pickupPoint.location, plan.pickupPoint.description.title)
     onPickupStarted()
     return state
   }

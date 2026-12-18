@@ -134,6 +134,7 @@ class ConfirmScreenTest {
     rig.idle()
 
     assertNull(rig.coordinator.state.value)
+    assertTrue(rig.car.startCarAppIntents.isEmpty())
     assertTrue(rig.screens.screensPushed.none { it is PickupScreen })
     assertTrue(rig.toasts.last().toString().startsWith("출발하지 못했어요"))
     assertEquals(listOf("출발"), screen.pane().actions.map { it.label })

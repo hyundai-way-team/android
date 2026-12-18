@@ -53,15 +53,19 @@ object PickupCards {
         )
       PickupPhase.BOARDED -> {
         val destination = state.plan.destination
+        val boarded = "$name 님이 탑승했어요"
         PickupCard(
           phase = state.phase,
           title = "탑승 완료",
           lines =
-            listOf(
-              PickupCard.Line("$name 님이 탑승했어요", if (state.nextCanceled) "안내를 마쳤어요" else "곧 다음 안내로 이어 가요"),
-              destination?.let { PickupCard.Line("목적지 · ${it.name}", state.destinationArrivalAtMillis?.let { at -> "${WayFormat.clock(at)} 도착 예정" } ?: it.address) }
-                ?: PickupCard.Line("목적지 없음", "기본 지도 앱으로 이어 가요"),
-            ),
+            if (destination != null) {
+              listOf(
+                PickupCard.Line(boarded, if (state.nextCanceled) "안내를 마쳤어요" else "곧 목적지 안내로 이어 가요"),
+                PickupCard.Line("목적지 · ${destination.name}", state.destinationArrivalAtMillis?.let { "${WayFormat.clock(it)} 도착 예정" } ?: destination.address),
+              )
+            } else {
+              listOf(PickupCard.Line(boarded, "곧 픽업을 마쳐요"), PickupCard.Line("목적지 없음", "안내를 마쳤어요"))
+            },
           actions = if (destination != null && !state.nextCanceled) listOf(PickupAction.TO_DESTINATION, PickupAction.FINISH) else listOf(PickupAction.FINISH),
           stripAction = null,
         )

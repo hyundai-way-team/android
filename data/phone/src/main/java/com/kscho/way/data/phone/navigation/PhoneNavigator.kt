@@ -38,7 +38,6 @@ class PhoneNavigator(
 
   override suspend fun startGuidance(destination: LatLng, name: String, address: String) {
     track(destination)
-    handoff.navigateTo(destination, name)
   }
 
   override suspend fun handOver(destination: LatLng, name: String, address: String) {

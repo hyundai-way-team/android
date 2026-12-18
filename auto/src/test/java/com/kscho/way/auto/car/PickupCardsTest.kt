@@ -87,6 +87,13 @@ class PickupCardsTest {
   }
 
   @Test
+  fun boarded_withoutDestination_doesNotPromiseAMapApp() {
+    val card = PickupCards.of(boarded.copy(plan = Fixtures.plan(destination = null)))
+
+    assertEquals(listOf(PickupCard.Line("서연 님이 탑승했어요", "곧 픽업을 마쳐요"), PickupCard.Line("목적지 없음", "안내를 마쳤어요")), card.lines)
+  }
+
+  @Test
   fun boarded_withoutDestination_orAfterCancelingTheNextLeg_onlyFinishes() {
     assertEquals(listOf(PickupAction.FINISH), PickupCards.of(boarded.copy(plan = Fixtures.plan(destination = null))).actions)
     assertEquals(listOf(PickupAction.FINISH), PickupCards.of(boarded.copy(nextCanceled = true)).actions)

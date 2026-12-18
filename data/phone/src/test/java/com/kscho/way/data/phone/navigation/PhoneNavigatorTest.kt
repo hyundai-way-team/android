@@ -74,12 +74,12 @@ class PhoneNavigatorTest {
   }
 
   @Test
-  fun startGuidance_handsOffToTheNavigationApp_andReportsProgressEveryThreeSeconds() = runTest {
+  fun startGuidance_onlyTracks_andReportsProgressEveryThreeSeconds() = runTest {
     val navigator = navigator(FakeLocation(far))
     val events = eventsOf(navigator)
 
     navigator.startGuidance(pickup, "신촌 XX 빌라 골목 입구 앞", "서울 서대문구")
-    assertEquals(listOf(pickup to "신촌 XX 빌라 골목 입구 앞"), handoff.navigated)
+    assertTrue(handoff.navigated.isEmpty())
     runCurrent()
 
     val first = events.single() as NavEvent.Progress

@@ -39,7 +39,10 @@ class CarNavigationHandoff(context: Context) : NavigationHandoff {
     }
   }
 
-  override fun openMaps(): Boolean = openOnPhone(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MAPS))
+  override fun openMaps(): Boolean {
+    if (car != null) return false
+    return openOnPhone(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MAPS))
+  }
 
   private fun failed(car: CarContext, e: Exception): Boolean {
     Log.w(TAG, "내비 앱에 넘기지 못함", e)

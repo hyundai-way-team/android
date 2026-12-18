@@ -99,6 +99,7 @@ class AutoGraph(private val app: Application, val config: AutoConfig) {
       scope = scope,
       demo = if (config.demo) PickupCandidate.demo() else null,
       needsLocation = { !config.demo && !phoneLocation.precise },
+      handOffOnStart = !config.demo,
       onPickupStarted = {
         location.retry()
         PickupLocationService.start(app)
