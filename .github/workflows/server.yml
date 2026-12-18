@@ -1,4 +1,4 @@
-# :server 테스트(CI)와 Lightsail 배포(CD).
+# :server 와 서버가 쓰는 :domain·:data 테스트(CI), Lightsail 배포(CD).
 # 배포는 main 에 push 될 때와 main 에서 손으로 실행할 때만, production 환경을 거쳐 deploy/lightsail/deploy.sh 로 한다.
 name: server
 
@@ -58,8 +58,9 @@ jobs:
           cache-provider: basic
           cache-read-only: true
 
-      - name: 서버 테스트
-        run: ./gradlew :server:test
+      # 배포 job 이 deploy.sh 에서 다시 만드는 installDist 도 여기서 먼저 깨지는지 본다
+      - name: domain·data·서버 테스트와 서버 실행 파일
+        run: ./gradlew :domain:test :data:test :server:test :server:installDist
 
       - name: 테스트 보고서 올리기
         if: failure()
@@ -67,6 +68,10 @@ jobs:
         with:
           name: server-test-reports
           path: |
+            domain/build/reports/tests/
+            domain/build/test-results/
+            data/build/reports/tests/
+            data/build/test-results/
             server/build/reports/tests/
             server/build/test-results/
           retention-days: 7
