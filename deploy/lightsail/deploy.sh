@@ -90,6 +90,15 @@ if grep -q '^KAKAO_REST_KEY=.' ~/way/kakao.env; then ok "카카오 키 있음 �
 # TMAP 키 파일도 같은 방식(README 'TMAP 앱 키'). 없으면 compose 가 멈추므로 빈 파일이라도 둔다
 if [ ! -f ~/way/tmap.env ]; then (umask 077 && : > ~/way/tmap.env); fi
 if grep -q '^TMAP_APP_KEY=.' ~/way/tmap.env; then ok "TMAP 키 있음 — 휴대폰 앱 도착 시간 TMAP"; else warn "TMAP 키 없음 — 휴대폰 앱 도착 시간은 OSRM·직선 어림"; fi
+# 웹 푸시 키(README '동승자 도착 알림')와 App Clip 연결 값(README 'iPhone App Clip')도 같은 방식
+for f in push.env apple.env; do
+  if [ ! -f ~/way/$f ]; then (umask 077 && : > ~/way/$f); fi
+done
+if grep -q '^WAY_VAPID_PRIVATE_KEY=.' ~/way/push.env; then ok "웹 푸시 키 있음 — 동승자 '도착 알림 받기' 켬"; else warn "웹 푸시 키 없음 — 동승자 웹이 '도착 알림 받기'를 숨김"; fi
+# 연결 파일은 App Clip 과 앱 중 하나만 있어도 준다
+if grep -q '^WAY_APPLE_APPCLIP_IDS=.' ~/way/apple.env; then ok "App Clip 연결 있음 — /.well-known/apple-app-site-association"
+elif grep -q '^WAY_APPLE_APP_IDS=.' ~/way/apple.env; then ok "iPhone 앱 링크만 있음 — apple-app-site-association(App Clip 없음)"
+else warn "iPhone 연결 없음 — apple-app-site-association 404"; fi
 
 cd ~/way
 docker compose up -d --build 2>&1 | tail -3

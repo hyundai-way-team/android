@@ -333,6 +333,47 @@ TMAP 키가 없어도 모든 기능이 돌아갑니다. 남은 시간은 서버�
 3. 약관에서 경로 응답을 잠깐 저장해도 되는지(서버가 60초 기억합니다) 확인합니다.
 4. 실제 기기에서 확인합니다. TMAP이 깔린 Android 휴대폰에서 "TMAP으로 안내"가 길안내를 여는지, DHU나 차에서 TMAP을 한 번 연 뒤 WAY 출발이 TMAP으로 가는지, iPhone과 CarPlay에서 `tmap://` 스킴이 TMAP 길안내를 여는지 봅니다. 셋 다 TMAP 앱이 있어야 해서 아직 확인하지 못했습니다.
 
+### App Clip · 웹 푸시
+
+동승자는 여전히 아무것도 깔지 않습니다. 링크를 연 휴대폰에 따라 알림을 받는 길을 하나씩 더했습니다.
+
+- **Android 웹 푸시:** 동승자 웹의 대기 화면과 곧 도착 화면에 "도착 알림 받기" 버튼이 있습니다. 누르고 알림을 허용하면 차가 곧 도착할 때, 도착했을 때, 도착 예정 시간이 바뀌었을 때 브라우저를 닫아 두어도 알림이 옵니다. 서버가 JDK만으로 RFC 8291(aes128gcm) 암호화와 VAPID(RFC 8292) 서명을 해서 푸시 서비스에 보냅니다. 같은 소식은 픽업 상태가 실제로 바뀐 순간 한 번만 보냅니다. 구독은 서버 메모리에 링크마다 3개까지 두고, 타거나 픽업이 끝나거나 12시간 정리 때, 또는 푸시 서비스가 404·410으로 답하면 지웁니다. 구독 주소는 알려진 푸시 서비스(FCM, Mozilla, Windows, Apple)만 받습니다. 링크 토큰은 푸시 서비스가 읽을 수 있는 `Topic` 머리글에 넣지 않고 `status`로 고정합니다. 키가 없으면 버튼을 숨깁니다. iPhone Safari는 홈 화면에 추가한 웹 앱만 웹 푸시를 받아서, iPhone 동승자에게는 App Clip을 씁니다.
+- **iPhone App Clip(`WayClip`):** 링크를 누르면 설치 없이 동승자 화면(지도, 남은 거리와 시간, 차량, 픽업 위치, 대기 타이머)이 뜹니다. App Clip은 뒤에서 일할 수 없어서 화면이 앞에 있을 때만 실시간 연결을 열고, 곧 도착이나 도착으로 바뀌는 순간 지역 알림을 띄웁니다. Info.plist의 `NSAppClipRequestEphemeralUserNotification` 덕분에 8시간 동안은 묻지 않고 알림을 받습니다. 열면 운전자 화면에 "링크 확인"이 뜨고(`POST /api/p/{token}/open`), 알림이나 앱 전환기로 다시 열면 주소 없이 뜨므로 마지막 링크를 12시간 기억합니다. 앱을 깔면 링크가 App Clip 대신 앱으로 오기 때문에 WAY 앱도 같은 화면을 시트로 엽니다(App Review 2.5.16). 화면과 서버 연결은 WayKit `WayPassenger`·`WayPassengerUI`에 있고 App Clip과 앱이 함께 씁니다. 동승자 화면 상태 JSON 본보기(`ios/WayKit/Tests/WayPassengerTests/Fixtures`)는 서버 시험이 서버 응답과 같은지 보고, Swift 시험이 같은 파일을 읽습니다.
+- **연결 파일과 배너:** 서버의 `GET /.well-known/apple-app-site-association`이 App Clip(`appclips`)과 앱의 `/p/*` 유니버설 링크(`applinks`)를 알립니다. 값이 없으면 404입니다. App Store 번호나 App Clip 번들 ID가 있으면 동승자 페이지에 Smart App Banner(`apple-itunes-app`, `app-clip-display=card`)와 링크 미리보기 그림(`og:image`, `/web/icons/og-way.png`)을 함께 넣습니다. 메시지 앱은 이 두 태그를 보고 링크를 App Clip 카드로 보여 줍니다. 그림 주소는 `WAY_PUBLIC_URL`로 만듭니다.
+
+| 서버 환경 변수 | 뜻 |
+|---|---|
+| `WAY_VAPID_PUBLIC_KEY` · `WAY_VAPID_PRIVATE_KEY` | 웹 푸시 키 쌍(base64url). `./gradlew :server:run --args=vapid-keys`가 새로 만들어 세 줄로 찍습니다. 한 번 정하면 바꾸지 않습니다(바꾸면 받은 구독이 모두 끊깁니다) |
+| `WAY_VAPID_SUBJECT` | 푸시 서비스가 연락할 곳. `mailto:` 또는 `https://`로 시작합니다. 세 값이 모두 없으면 웹 푸시를 끄고, 하나라도 빠지거나 틀리면 이유를 로그에 남기고 끕니다 |
+| `WAY_APPLE_APPCLIP_IDS` | `<팀 ID>.com.kscho.way.ios.Clip`. 쉼표로 여럿 |
+| `WAY_APPLE_APP_IDS` | `<팀 ID>.com.kscho.way.ios`. 쉼표로 여럿 |
+| `WAY_APPLE_APP_STORE_ID` · `WAY_APPLE_APPCLIP_BUNDLE_ID` | Smart App Banner의 `app-id`(숫자)와 `app-clip-bundle-id` |
+
+Lightsail에서는 `~/way/push.env`와 `~/way/apple.env`에 넣습니다([deploy/lightsail/README.md](deploy/lightsail/README.md)). App Clip과 앱이 여는 도메인은 `ios/Config/Way.xcconfig`의 `WAY_LINK_DOMAIN`입니다.
+
+로컬에서 해 보기:
+
+1. **데스크톱 Chrome:** `./gradlew :server:run --args=vapid-keys`가 찍은 세 줄을 환경 변수로 넣고 `./gradlew :server:run`으로 띄웁니다. 앱이나 `POST /api/pickups`로 픽업을 만들고 `http://localhost:8080/p/<토큰>`을 엽니다. localhost는 https가 아니어도 서비스 워커와 푸시를 씁니다. "도착 알림 받기"를 누르고 허용한 뒤 `POST /api/pickups/<픽업 ID>/notifications`에 `{"type":"ARRIVING_SOON","arrivalAtEpochMillis":…}`를 보내면 알림이 옵니다.
+2. **Android 에뮬레이터:** Google Play가 든 시스템 이미지를 씁니다(Chrome과 FCM이 있어야 합니다). `adb reverse tcp:8080 tcp:8080`을 한 뒤 에뮬레이터 Chrome에서 `http://localhost:8080/p/<토큰>`을 엽니다. `10.0.2.2`는 보안 출처가 아니라서 버튼이 숨습니다.
+3. **iPhone 시뮬레이터:** `WayClip` 스킴의 Run > Arguments > Environment Variables에 꺼 둔 `_XCAppClipURL`을 켜고 값을 `http://localhost:8080/p/<토큰>`으로 바꿔 iPhone 17에서 실행합니다. Xcode 없이 띄우려면:
+   ```bash
+   xcodebuild -project ios/Way.xcodeproj -scheme WayClip -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath /tmp/way-clip build
+   xcrun simctl install booted /tmp/way-clip/Build/Products/Debug-iphonesimulator/WayClip.app
+   SIMCTL_CHILD__XCAppClipURL=http://localhost:8080/p/<토큰> xcrun simctl launch booted com.kscho.way.ios.Clip
+   ```
+   `simctl`은 이 값을 링크로 넘기지 않고 환경 변수로만 넘겨서, 디버그 빌드의 App Clip이 직접 읽습니다. 이렇게 설치한 App Clip은 8시간 알림을 받지 못해 알림 허용을 묻습니다.
+
+이 컴퓨터에서 확인한 것: 서버 시험(웹 푸시 암호화는 RFC 8291 예시와 바이트까지 같고, 가짜 푸시 서비스로 보낸 알림을 풀어 봅니다), 데스크톱 Chrome(헤드리스)에서 "도착 알림 받기"를 눌러 FCM 구독을 서버에 등록한 것, 시뮬레이터 App Clip이 링크로 열려 "링크 확인"을 보내고 곧 도착 → 도착 타이머 → 탑승 완료로 실시간으로 바뀌는 것. 알림이 화면에 뜨는 모습과 실제 기기는 확인하지 못했습니다.
+
+사람이 해야 하는 일:
+
+1. **Apple Developer Program(유료) 팀:** 팀 ID와 `com.kscho.way.ios`, `com.kscho.way.ios.Clip` App ID, Associated Domains와 On Demand Install Capable 기능. 무료 계정은 App Clip을 기기용으로 서명할 수 없습니다.
+2. **팀이 생긴 뒤 Xcode에서:** 두 타깃에 팀을 고르고, `CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]` 조건을 기기 빌드에도 적용합니다(`Way`는 CarPlay 승인 전이면 CarPlay 키를 뺀 파일로). 그리고 `Way` 타깃 Build Phases에 "Embed App Clips"(WayClip.app)를 더합니다. 지금은 무료 계정으로도 `Way`를 기기에 빌드할 수 있게 App Clip을 앱에 넣지 않았고, 권한(entitlement)도 시뮬레이터 빌드에만 붙습니다.
+3. **서버:** VAPID 키를 `push.env`에, App ID를 `apple.env`에 넣습니다. 도메인이 리다이렉트 없이 https로 연결 파일을 줘야 합니다. 도메인은 App Clip 권한, 연결 파일, App Store Connect에 함께 들어가서 바꾸면 새 빌드와 심사가 필요합니다. 임시 도메인(`way.posktop.duckdns.org`)을 계속 쓸지 첫 업로드 전에 정합니다.
+4. **APNs 키:** App Clip이 뒤에 있을 때도 알림을 받으려면 APNs 푸시가 있어야 합니다. 이번에는 만들지 않았고, 앞에 있을 때의 지역 알림만 있습니다.
+5. **실제 기기:** Android 휴대폰 Chrome에서 실제 도메인으로 알림 받기를 해 봅니다. iPhone(iOS 17 이상, 개발자 모드)에는 개발 서명한 App Clip을 한 번 실행해 두고, 설정 > 개발자 > Local Experiences에 `https://way.posktop.duckdns.org/p/`를 등록한 뒤 실제 픽업 링크의 QR 코드로 엽니다. 메시지 앱의 App Clip 카드와 Safari 배너는 App Store에 낸 뒤에야 뜹니다.
+6. **App Store Connect:** 앱 레코드(App Store 번호), TestFlight 업로드, App Clip 경험 등록. App Clip 카드 그림을 정하면 보통 링크 미리보기 그림도 같은 그림으로 씁니다. 그때 `server/src/main/resources/web/icons/og-way.png`를 바꿉니다.
+
 ### 테스트
 
 ```bash
@@ -350,6 +391,8 @@ TMAP 키가 없어도 모든 기능이 돌아갑니다. 남은 시간은 서버�
 | `WayKit` `WayDomain` | `:domain`을 Swift로 옮긴 것. 픽업 규칙(`PickupRules`)과 진행(`PickupCoordinator`), 안내 문구, 정차 금지 판단 |
 | `WayKit` `WayData` | URLSession 서버 API, 동승자 상태 WebSocket, 지난 픽업 파일, 휴대폰 위치로 남은 시간을 어림하는 `PhoneNavigator`, 데모용 가짜 서버와 모의 주행 |
 | `WayKit` `WayCarScreens` | 차 화면 흐름(첫 화면 → 확인 → 출발 → 픽업 화면)과 다시 그리기 규칙. CarPlay 없이 테스트합니다 |
+| `WayKit` `WayPassenger` · `WayPassengerUI` | 동승자 링크 읽기, 동승자 화면 상태와 실시간 연결, 곧 도착·도착 알림, SwiftUI 동승자 화면. App Clip과 앱이 함께 씁니다 |
+| `WayClip` | 동승자 App Clip([App Clip · 웹 푸시](#app-clip--웹-푸시)) |
 | `Way/CarPlay` | 위 화면 내용을 CarPlay 템플릿(목록·정보·알림)으로 보여 줍니다 |
 | `Way/Phone` · `Way/Platform` | 연락처 고르기, Apple 지도 장소 검색, 픽업 준비, 위치·알림 권한, 문자 작성 화면, 한국어 음성 안내 |
 
@@ -375,7 +418,11 @@ open ios/Way.xcodeproj
 xcodebuild -project ios/Way.xcodeproj -scheme Way -destination 'platform=iOS Simulator,name=iPhone 17' test
 ```
 
-앞의 것은 맥에서 WayKit만, 뒤의 것은 시뮬레이터에서 앱 테스트와 WayKit 테스트를 함께 돌립니다. GitHub Actions(`.github/workflows/ios.yml`)는 `ios/` 아래가 바뀔 때 둘 다 돌립니다.
+```bash
+xcodebuild -project ios/Way.xcodeproj -scheme WayClip -destination 'platform=iOS Simulator,name=iPhone 17' build
+```
+
+처음 것은 맥에서 WayKit만, 두 번째 것은 시뮬레이터에서 앱 테스트와 WayKit 테스트를 함께 돌리고, 세 번째 것은 App Clip을 빌드합니다. GitHub Actions(`.github/workflows/ios.yml`)는 `ios/` 아래가 바뀔 때 셋 다 돌립니다.
 
 ## 데이터와 라이선스
 

@@ -66,6 +66,31 @@ Free 요금제는 자동차 경로가 하루 1,000건이라, 서버가 하루 90
    `deploy.sh` 는 이 파일이 없을 때 빈 파일만 만들고 내용은 건드리지 않는다.
 3. 로컬 서버는 `TMAP_APP_KEY=… ./gradlew :server:run`.
 
+## 동승자 도착 알림(웹 푸시 키)
+
+키가 있으면 동승자 웹에 "도착 알림 받기"가 보이고, 곧 도착·도착·도착 시간 변경 때 서버가 브라우저 푸시를 보낸다. 없으면 버튼을 숨긴다.
+키 쌍은 서버에서 만들어 개인 키가 서버 밖으로 나가지 않게 한다. 한 번 정하면 바꾸지 않는다(바꾸면 이미 받은 구독이 모두 끊긴다).
+
+1. 서버에서 만들고 `~/way/push.env` 에 쓴 뒤 컨테이너를 다시 띄운다(메일 주소는 푸시 서비스가 문제 있을 때 연락하는 곳):
+   ```bash
+   ssh -t -i ~/.ssh/LightsailDefaultKey-ap-northeast-2.pem ubuntu@13.124.198.66 'read -rp "연락받을 메일 주소: " m; cd ~/way && umask 077 && docker run --rm way-server:latest /app/bin/server vapid-keys | sed "s#^WAY_VAPID_SUBJECT=.*#WAY_VAPID_SUBJECT=mailto:$m#" > push.env && docker compose up -d && sleep 15 && docker logs --tail 20 way-server | grep "도착 알림"'
+   ```
+2. 로컬 서버는 `./gradlew :server:run --args=vapid-keys` 로 만든 세 줄을 환경 변수로 넣고 띄운다.
+
+## iPhone App Clip 연결
+
+App Clip 과 iPhone 앱이 `https://<도메인>/p/…` 링크를 열려면 서버가 `/.well-known/apple-app-site-association` 을 줘야 한다. 값이 없으면 404.
+팀 ID 는 유료 Apple Developer Program 팀의 10자리 값이다. `~/way/apple.env` 에 쓰고 컨테이너를 다시 띄운다(비밀 값은 아니다):
+
+```
+WAY_APPLE_APPCLIP_IDS=<팀 ID>.com.kscho.way.ios.Clip
+WAY_APPLE_APP_IDS=<팀 ID>.com.kscho.way.ios
+WAY_APPLE_APPCLIP_BUNDLE_ID=com.kscho.way.ios.Clip
+WAY_APPLE_APP_STORE_ID=<App Store Connect 의 앱 번호, 없으면 빈칸>
+```
+
+뒤의 두 값은 동승자 페이지에 Smart App Banner 와 링크 미리보기 그림(`og:image`, `https://<도메인>/web/icons/og-way.png`)을 넣는다. 메시지 앱은 이 두 태그를 보고 링크를 App Clip 카드로 띄운다.
+
 ## 내리기
 
 ```bash

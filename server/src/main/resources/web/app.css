@@ -254,6 +254,27 @@ body:has(.screen.soft) {
   cursor: default;
 }
 
+/* '도착 알림 받기'(웹 푸시) — 아래 시트 본문(P-03 · P-04). 지원하지 않는 브라우저에선 통째로 숨는다 */
+.push-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.push-offer .btn {
+  height: 44px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+
+.push-note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--grey-500);
+  text-align: center;
+}
+
 /* ── 카드 */
 
 .card {
