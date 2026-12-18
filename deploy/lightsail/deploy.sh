@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# Way 임시 서버를 포스크탑 Lightsail 에 올린다(맥에서 실행).
+# Way 임시 서버를 포스크탑 Lightsail 에 올린다(맥에서, 또는 GitHub Actions server.yml 에서 실행).
 #
 #   WAY_DOMAIN=way.posktop.duckdns.org bash deploy/lightsail/deploy.sh
 #
+# 환경 변수
+#   WAY_SSH_HOST         기본 ubuntu@13.124.198.66
+#   WAY_SSH_KEY          SSH 키 파일 경로
+#   WAY_SSH_KNOWN_HOSTS  호스트 키 파일 경로(CI). 주면 이 파일의 키만 믿고, 없으면 처음 본 키를 저장한다
+#
 # 하는 일
-#   1. 맥에서 서버를 빌드(:server:installDist) — 2GB 서버에서 Gradle 을 돌리지 않는다
+#   1. 실행한 컴퓨터에서 서버를 빌드(:server:installDist) — 2GB 서버에서 Gradle 을 돌리지 않는다
 #   2. 결과물 + 지도 + Dockerfile 을 묶어 서버 ~/way 로 보낸다
 #   3. 서버 메모리가 넉넉한지 보고, way-server 컨테이너를 포스크탑 Caddy 망에 띄운다
 #   4. ~/caddy-sites/way.caddy 를 쓰고 Caddy 를 다시 읽힌다(재시작 아님 — 포스크탑은 안 끊긴다)
@@ -25,26 +30,35 @@ ok()   { printf '   \033[32mOK\033[0m  %s\n' "$*"; }
 warn() { printf '   \033[31m!!\033[0m  %s\n' "$*"; }
 
 [ -f "$KEY" ] || { warn "키가 없습니다: $KEY"; exit 1; }
+SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=accept-new)
+if [ -n "${WAY_SSH_KNOWN_HOSTS:-}" ]; then
+  [ -s "$WAY_SSH_KNOWN_HOSTS" ] || { warn "호스트 키 파일이 없거나 비었습니다: $WAY_SSH_KNOWN_HOSTS"; exit 1; }
+  # CI 에선 묻지 않고(BatchMode) 바뀐 호스트 키나 모르는 호스트는 거절한다
+  SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$WAY_SSH_KNOWN_HOSTS" -o BatchMode=yes -o ConnectTimeout=20)
+fi
 
-say "1. 서버 빌드(맥)"
+say "1. 서버 빌드"
 (cd "$ROOT" && ./gradlew -q --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process :server:installDist)
 ok "$ROOT/server/build/install/server"
 
 say "2. 묶어서 보내기"
 STAGE="$(mktemp -d)"
-trap 'rm -rf "$STAGE"' EXIT
+trap 'rm -rf "$STAGE" "$STAGE.tgz"' EXIT
 cp "$ROOT/deploy/lightsail/Dockerfile" "$ROOT/deploy/lightsail/docker-compose.yml" "$ROOT/deploy/lightsail/way.caddy.template" "$STAGE/"
 cp -R "$ROOT/server/build/install/server" "$STAGE/server"
 cp -R "$ROOT/app/src/main/assets/map" "$STAGE/map"
-# 맥 파일 속성은 빼고 묶는다(서버 tar 가 모르는 머리글 경고)
-COPYFILE_DISABLE=1 tar --no-mac-metadata -czf "$STAGE.tgz" -C "$STAGE" .
+# 맥(bsdtar)에선 맥 파일 속성을 빼고 묶는다(서버 tar 가 모르는 머리글 경고). GNU tar(CI 의 ubuntu)엔 이 옵션이 없고 속성도 붙지 않는다
+case "$(tar --version 2>/dev/null || true)" in
+  *bsdtar*) COPYFILE_DISABLE=1 tar --no-mac-metadata -czf "$STAGE.tgz" -C "$STAGE" . ;;
+  *) tar -czf "$STAGE.tgz" -C "$STAGE" . ;;
+esac
 ok "$(du -h "$STAGE.tgz" | cut -f1) 묶음"
-scp -q -i "$KEY" -o StrictHostKeyChecking=accept-new "$STAGE.tgz" "$HOST:way-deploy.tgz"
+scp -q "${SSH_OPTS[@]}" "$STAGE.tgz" "$HOST:way-deploy.tgz"
 rm -f "$STAGE.tgz"
 ok "보냄"
 
 say "3~4. 서버에서 띄우기"
-ssh -i "$KEY" -o StrictHostKeyChecking=accept-new "$HOST" "WAY_DOMAIN='$DOMAIN' bash -s" <<'REMOTE'
+ssh "${SSH_OPTS[@]}" "$HOST" "WAY_DOMAIN='$DOMAIN' bash -s" <<'REMOTE'
 set -euo pipefail
 ok()   { printf '   \033[32mOK\033[0m  %s\n' "$*"; }
 warn() { printf '   \033[31m!!\033[0m  %s\n' "$*"; }
