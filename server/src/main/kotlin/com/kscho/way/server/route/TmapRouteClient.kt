@@ -34,6 +34,7 @@ sealed interface TmapAnswer {
  * TMAP 자동차 경로 API(https://tmapapi.tmapmobility.com/webservice/docs/tmapRouteDoc.html)에 차 → 목적지 거리·시간만 묻는다(totalValue=2).
  * 키(appKey)는 서버 환경 변수 TMAP_APP_KEY 로만 받는다. 휴대폰에는 넣지 않아 하루 무료량을 이 서버 한곳에서 센다.
  * Free 요금제는 자동차 경로 하루 1,000건이다. 한국 날짜로 하루 [dailyLimit] 번까지만 부르고 429 를 받으면 그날은 그만 부른다.
+ * 하루 몫은 하루에 고르게 채워지는 통([burst] 까지)에서 꺼내 쓴다. 누가 몇 분 만에 하루 몫을 다 쓰지 못하게 한다.
  * 오류는 1분에 한 번만 적는다(키·좌표는 적지 않는다).
  */
 class TmapRouteClient(
@@ -43,18 +44,34 @@ class TmapRouteClient(
   private val timeout: Duration = Duration.ofSeconds(3),
   /** 하루(한국 날짜) 호출 상한. 무료량 1,000건보다 낮게 잡아 한도에 닿기 전에 대안으로 넘어간다. */
   private val dailyLimit: Int = DAILY_LIMIT,
+  /** 한꺼번에 쓸 수 있는 최대 횟수. 통은 하루에 [dailyLimit] 번 꼴(900 이면 약 96초에 한 번)로 다시 찬다. */
+  private val burst: Int = BURST,
   private val clock: () -> Long = System::currentTimeMillis,
   private val log: (String) -> Unit = {},
 ) {
+  private enum class Refusal {
+    DAY,
+    BURST,
+  }
+
   private val lastLogged = AtomicLong(Long.MIN_VALUE)
   private var day = -1L
   private var used = 0
   private var exhausted = false
+  private var tokens = burst.toDouble()
+  private var refilledAt = Long.MIN_VALUE
 
   suspend fun route(from: LatLngDto, to: LatLngDto): TmapAnswer {
-    if (!take()) {
-      warn("TMAP 자동차 경로 오늘 몫을 다 썼어요(상한 $dailyLimit 번 또는 429). 내일까지 OSRM·직선 어림으로 답해요")
-      return TmapAnswer.Unavailable
+    when (take()) {
+      Refusal.DAY -> {
+        warn("TMAP 자동차 경로 오늘 몫을 다 썼어요(상한 $dailyLimit 번 또는 429). 내일까지 OSRM·직선 어림으로 답해요")
+        return TmapAnswer.Unavailable
+      }
+      Refusal.BURST -> {
+        warn("TMAP 자동차 경로를 짧은 사이에 많이 불러 잠시 OSRM·직선 어림으로 답해요(하루 몫을 고르게 나눠 씀)")
+        return TmapAnswer.Unavailable
+      }
+      null -> Unit
     }
     val request =
       HttpRequest.newBuilder(URI.create(baseUrl.trimEnd('/') + PATH))
@@ -88,16 +105,21 @@ class TmapRouteClient(
     @Synchronized get() = if (day == today()) used else 0
 
   @Synchronized
-  private fun take(): Boolean {
-    val d = today()
+  private fun take(): Refusal? {
+    val now = clock()
+    val d = today(now)
     if (d != day) {
       day = d
       used = 0
       exhausted = false
     }
-    if (exhausted || used >= dailyLimit) return false
+    if (exhausted || used >= dailyLimit) return Refusal.DAY
+    if (refilledAt != Long.MIN_VALUE) tokens = minOf(burst.toDouble(), tokens + (now - refilledAt).coerceAtLeast(0) * dailyLimit.toDouble() / DAY_MILLIS)
+    refilledAt = now
+    if (tokens < 1.0) return Refusal.BURST
+    tokens -= 1.0
     used++
-    return true
+    return null
   }
 
   @Synchronized
@@ -105,7 +127,7 @@ class TmapRouteClient(
     exhausted = true
   }
 
-  private fun today(): Long = Math.floorDiv(clock() + KST_OFFSET_MILLIS, DAY_MILLIS)
+  private fun today(now: Long = clock()): Long = Math.floorDiv(now + KST_OFFSET_MILLIS, DAY_MILLIS)
 
   private fun warn(message: String) {
     val now = clock()
@@ -117,6 +139,8 @@ class TmapRouteClient(
     const val DEFAULT_BASE_URL = "https://apis.openapi.sk.com"
     const val PATH = "/tmap/routes?version=1"
     const val DAILY_LIMIT = 900
+    /** 차 한 대가 1분에 한 번 묻는 것을 한 시간쯤 받아 주는 양. */
+    const val BURST = 60
     private const val KST_OFFSET_MILLIS = 9 * 3_600_000L
     private const val DAY_MILLIS = 86_400_000L
     private val json = Json { ignoreUnknownKeys = true }

@@ -53,6 +53,34 @@ class CarRouteRouteTest {
   }
 
   @Test
+  fun byDefault_oneAddressGetsTenOutsideAnswersAMinute() = testApplication {
+    var asked = 0
+    val deps = createDeps("http://localhost:8080", null, tmapRoute = { _, _ -> asked++.let { TmapAnswer.Found(2_100, 330) } })
+    application { wayModule(deps) }
+
+    val sources =
+      (0..ROUTE_PER_IP_PER_MINUTE).map { i ->
+        val res = client.get("/api/routes/car?fromLat=${37.50 + i * 0.01}&fromLng=126.95&toLat=37.5567&toLng=126.942") { header("X-Forwarded-For", "203.0.113.8") }
+        WayJson.decodeFromString<CarRouteResponse>(res.bodyAsText()).source
+      }
+
+    assertEquals(10, ROUTE_PER_IP_PER_MINUTE)
+    assertEquals(List(10) { "tmap" } + "estimate", sources)
+    assertEquals(10, asked)
+  }
+
+  @Test
+  fun outsideKorea_isGuessedWithoutTmap() = testApplication {
+    var asked = 0
+    application { wayModule(createDeps("http://localhost:8080", null, tmapRoute = { _, _ -> asked++.let { TmapAnswer.Found(2_100, 330) } })) }
+
+    val route = WayJson.decodeFromString<CarRouteResponse>(client.get("/api/routes/car?fromLat=35.6812&fromLng=139.7671&toLat=37.5567&toLng=126.942").bodyAsText())
+
+    assertEquals("estimate", route.source)
+    assertEquals(0, asked)
+  }
+
+  @Test
   fun missingOrBrokenCoordinates_areBadRequests() = testApplication {
     application { wayModule(createDeps("http://localhost:8080", null)) }
 

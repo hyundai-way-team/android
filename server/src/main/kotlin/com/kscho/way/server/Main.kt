@@ -152,8 +152,8 @@ fun createDeps(
   designatedGate: RateGate = RateGate(60, 60_000),
   /** 휴대폰 앱의 차 길 거리·시간을 TMAP 에 묻기(키가 있을 때). 없으면 [carRoute](OSRM) → 직선 어림 */
   tmapRoute: (suspend (LatLngDto, LatLngDto) -> TmapAnswer)? = null,
-  /** 차 길 물음 IP 별 제한 */
-  routeGate: RateGate = RateGate(60, 60_000),
+  /** 차 길 물음 IP 별 제한. 휴대폰은 1분에 한 번 묻는다 */
+  routeGate: RateGate = RateGate(ROUTE_PER_IP_PER_MINUTE, 60_000),
 ): ServerDeps {
   // 시연 동네 데이터(장소 검색·역지오코딩·정차 금지 구간)는 앱 mock 과 같은 것을 쓴다. 지난 픽업 기록은 앱에 있다
   val places = FakeWayApi(scope, clock)

@@ -3,6 +3,7 @@ package com.kscho.way.server.route
 import com.kscho.way.data.dto.LatLngDto
 import com.kscho.way.data.response.CarRouteResponse
 import com.kscho.way.data.response.WalkRouteResponse
+import com.kscho.way.server.RateGate
 import com.kscho.way.server.walk.WalkAnswer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
@@ -62,6 +63,46 @@ class CarRoutesTest {
     val slow =
       CarRoutes(tmap = tmap, osrm = { _, _ -> delay(10_000).let { osrmAnswer } }, clock = { now }, osrmTimeoutMillis = 3_000)
     assertEquals("estimate", slow.route(car, pickup).source)
+  }
+
+  @Test
+  fun slowTmap_isNotWaitedFor_andOsrmStillAnswers() = runTest {
+    val slow =
+      CarRoutes(tmap = { _, _ -> delay(10_000).let { tmapAnswer } }, osrm = osrm, clock = { now }, tmapTimeoutMillis = 3_500)
+    assertEquals(CarRouteResponse(1_650, 240, "osrm"), slow.route(car, pickup))
+    assertEquals(3_500, testScheduler.currentTime)
+  }
+
+  @Test
+  fun outsideKorea_isGuessedWithoutAskingAnyone() = runTest {
+    val routes = routes()
+    val tokyo = LatLngDto(35.6812, 139.7671)
+    val pyongyang = LatLngDto(39.0392, 125.7625)
+    val jeju = LatLngDto(33.4996, 126.5312)
+    val dokdo = LatLngDto(37.2426, 131.8669)
+
+    assertEquals(CarRouteResponse.estimate(car, tokyo), routes.route(car, tokyo))
+    assertEquals(CarRouteResponse.estimate(tokyo, pickup), routes.route(tokyo, pickup))
+    assertEquals(CarRouteResponse.estimate(pyongyang, pickup), routes.route(pyongyang, pickup))
+    assertEquals(0, tmapCalls + osrmCalls)
+
+    routes.route(jeju, LatLngDto(33.51, 126.52))
+    routes.route(LatLngDto(37.48, 130.9), dokdo)
+    assertEquals(2, tmapCalls)
+  }
+
+  @Test
+  fun publicOsrm_isAskedOnlySoOftenAcrossAllCallers() = runTest {
+    tmapAnswer = TmapAnswer.Unavailable
+    val routes = CarRoutes(tmap = tmap, osrm = osrm, clock = { now }, osrmGate = RateGate(2, 60_000) { now })
+    assertEquals("osrm", routes.route(car, pickup).source)
+    assertEquals("osrm", routes.route(LatLngDto(car.lat + 0.01, car.lng), pickup).source)
+    assertEquals("estimate", routes.route(LatLngDto(car.lat + 0.02, car.lng), pickup).source)
+    assertEquals(2, osrmCalls)
+    assertEquals(3, tmapCalls)
+
+    now += 60_000
+    assertEquals("osrm", routes.route(LatLngDto(car.lat + 0.03, car.lng), pickup).source)
   }
 
   @Test

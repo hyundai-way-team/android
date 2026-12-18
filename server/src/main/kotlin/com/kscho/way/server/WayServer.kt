@@ -79,9 +79,12 @@ class ServerDeps(
   val devRoutes: Boolean = true,
   /** 휴대폰 앱의 차 길 거리·시간(TMAP → OSRM → 직선 어림). TMAP 키(TMAP_APP_KEY)가 없으면 OSRM 부터. */
   val carRoutes: CarRoutes = CarRoutes(tmap = null, osrm = null),
-  /** 차 길 물음은 접속 IP 하나에 1분 60번까지 TMAP·OSRM 에 넘긴다(TMAP 무료량·공개 OSRM 지키기). 넘으면 직선 어림. */
-  val routeGate: RateGate = RateGate(60, 60_000),
+  /** 차 길 물음은 접속 IP 하나에 1분 [ROUTE_PER_IP_PER_MINUTE] 번까지 TMAP·OSRM 에 넘긴다(TMAP 무료량·공개 OSRM 지키기). 넘으면 기억한 답이나 직선 어림. */
+  val routeGate: RateGate = RateGate(ROUTE_PER_IP_PER_MINUTE, 60_000),
 )
+
+/** 휴대폰은 주행 중 1분에 한 번, 출발 확인 때 한 번 더 묻는다. 통신사 NAT 뒤 여러 대를 생각해 조금 넉넉히 둔다. */
+const val ROUTE_PER_IP_PER_MINUTE = 10
 
 /** 접속한 쪽 IP — Caddy 뒤라 X-Forwarded-For 의 마지막 값(Caddy 가 붙인 실제 접속 IP), 없으면 직접 접속한 주소. */
 internal fun ApplicationCall.clientIp(): String =

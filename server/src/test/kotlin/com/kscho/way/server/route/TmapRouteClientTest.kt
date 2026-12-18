@@ -4,6 +4,7 @@ import com.kscho.way.data.dto.LatLngDto
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.time.Duration
+import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -44,8 +45,8 @@ class TmapRouteClientTest {
   private val logs = mutableListOf<String>()
   private var now = 1_800_000_000_000L
 
-  private fun client(dailyLimit: Int = TmapRouteClient.DAILY_LIMIT, timeout: Duration = Duration.ofSeconds(3)) =
-    TmapRouteClient("test-key", baseUrl = baseUrl, timeout = timeout, dailyLimit = dailyLimit, clock = { now }, log = { logs += it })
+  private fun client(dailyLimit: Int = TmapRouteClient.DAILY_LIMIT, burst: Int = TmapRouteClient.BURST, timeout: Duration = Duration.ofSeconds(3)) =
+    TmapRouteClient("test-key", baseUrl = baseUrl, timeout = timeout, dailyLimit = dailyLimit, burst = burst, clock = { now }, log = { logs += it })
 
   private val car = LatLngDto(37.5646865, 126.9821773)
   private val pickup = LatLngDto(37.5659696, 126.9877854)
@@ -138,6 +139,53 @@ class TmapRouteClientTest {
     now += 24 * 3_600_000L
     assertTrue(tmap.route(car, pickup) is TmapAnswer.Found)
     assertEquals(3, seen.size)
+  }
+
+  @Test
+  fun theDay_turnsAtKoreanMidnight_notAtUtcMidnight() = runTest {
+    // 2027-01-01 14:59:59Z 는 한국 시각 1월 1일 23:59:59 다
+    now = Instant.parse("2027-01-01T14:59:59Z").toEpochMilli()
+    val tmap = client(dailyLimit = 1)
+    assertTrue(tmap.route(car, pickup) is TmapAnswer.Found)
+    assertEquals(TmapAnswer.Unavailable, tmap.route(car, pickup))
+
+    // 한국 1월 2일 00:00
+    now = Instant.parse("2027-01-01T15:00:00Z").toEpochMilli()
+    assertTrue(tmap.route(car, pickup) is TmapAnswer.Found)
+    assertEquals(TmapAnswer.Unavailable, tmap.route(car, pickup))
+
+    // UTC 로는 날이 바뀌었지만 한국은 아직 1월 2일 09:00
+    now = Instant.parse("2027-01-02T00:00:01Z").toEpochMilli()
+    assertEquals(TmapAnswer.Unavailable, tmap.route(car, pickup))
+    now = Instant.parse("2027-01-02T14:59:59Z").toEpochMilli()
+    assertEquals(TmapAnswer.Unavailable, tmap.route(car, pickup))
+    assertEquals(2, seen.size)
+
+    now = Instant.parse("2027-01-02T15:00:00Z").toEpochMilli()
+    assertTrue(tmap.route(car, pickup) is TmapAnswer.Found)
+    assertEquals(3, seen.size)
+  }
+
+  @Test
+  fun aBurst_cannotUseUpTheDay_theQuotaRefillsEvenlyThroughTheDay() = runTest {
+    // 하루 240번이면 6분에 한 번씩 찬다
+    val tmap = client(dailyLimit = 240, burst = 3)
+    repeat(3) { assertTrue(tmap.route(car, pickup) is TmapAnswer.Found) }
+    assertEquals(TmapAnswer.Unavailable, tmap.route(car, pickup))
+    assertEquals(3, seen.size)
+    assertEquals(1, logs.size)
+
+    now += 5 * 60_000L
+    assertEquals(TmapAnswer.Unavailable, tmap.route(car, pickup))
+    now += 61_000L
+    assertTrue(tmap.route(car, pickup) is TmapAnswer.Found)
+    assertEquals(TmapAnswer.Unavailable, tmap.route(car, pickup))
+    assertEquals(4, seen.size)
+
+    // 오래 쉬어도 한꺼번에는 burst 만큼만
+    now += 24 * 3_600_000L
+    repeat(3) { assertTrue(tmap.route(car, pickup) is TmapAnswer.Found) }
+    assertEquals(TmapAnswer.Unavailable, tmap.route(car, pickup))
   }
 
   @Test
