@@ -20,6 +20,7 @@ import com.kscho.way.domain.repository.pickup.PickupRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 
 class FakeNavigator(var route: RoutePreview = RoutePreview(4_000, 12 * 60)) : Navigator {
   override val events = MutableSharedFlow<NavEvent>(extraBufferCapacity = 16)
@@ -84,7 +85,10 @@ class FakePickupRepository : PickupRepository {
 
   private fun reported(): ApiState<Unit> = failReports?.let { ApiState.Fail(it) } ?: ApiState.Success(Unit)
 
-  override fun passengerStatus(pickupId: String): Flow<PassengerStatus> = passenger
+  var passengerFailure: Exception? = null
+
+  override fun passengerStatus(pickupId: String): Flow<PassengerStatus> =
+    passengerFailure?.let { failure -> flow { emit(PassengerStatus(linkOpened = true)); throw failure } } ?: passenger
 
   override suspend fun reportDriver(pickupId: String, location: LatLng?, remainingSeconds: Int, remainingMeters: Int, arrivalAtMillis: Long): ApiState<Unit> {
     driverReports += remainingSeconds
