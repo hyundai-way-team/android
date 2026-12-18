@@ -8,6 +8,7 @@ import com.kscho.way.domain.model.base.ApiState
 import com.kscho.way.domain.model.base.getOrThrow
 import com.kscho.way.domain.model.message.PassengerText
 import com.kscho.way.domain.model.pickup.BoardingSource
+import com.kscho.way.domain.model.pickup.PickupOutcome
 import com.kscho.way.domain.model.pickup.PickupPlan
 import com.kscho.way.domain.model.place.Place
 import com.kscho.way.domain.model.route.NavEvent
@@ -86,7 +87,14 @@ class PickupCoordinator(
     handedOver = false
     _state.value = initial
     text("출발 문자", initial, PassengerText.Departure(created.shareUrl, plan.vehicle.driverName, plan.vehicle, point.description.title, arrival))
-    listening.launch { pickups.passengerStatus(created.id).collect { events.send(PickupEvent.Passenger(it)) } }
+    listening.launch {
+      try {
+        pickups.passengerStatus(created.id).collect { events.send(PickupEvent.Passenger(it)) }
+      } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        onError("동승자 상태", e)
+      }
+    }
     return initial
   }
 
@@ -152,6 +160,21 @@ class PickupCoordinator(
     _state.value = null
   }
 
+  @Synchronized
+  fun cancel() {
+    val s = _state.value ?: return
+    if (s.isBoarded) return finish()
+    autoHandOver?.cancel()
+    autoHandOver = null
+    stopListening()
+    navigator.stopGuidance()
+    val now = clock()
+    val waited = s.arrivedAtMillis?.let { ((now - it) / 1000).toInt().coerceAtLeast(0) }
+    val outcome = PickupOutcome(boarded = false, boardedAtMillis = null, waitedSeconds = waited, pickupLocationChanges = 0, boardingSource = null)
+    report("픽업 취소 보고") { pickups.complete(s.id, outcome) }
+    _state.value = null
+  }
+
   private fun listen(): CoroutineScope {
     val inbox = Channel<PickupEvent>(Channel.UNLIMITED)
     events = inbox
@@ -165,7 +188,12 @@ class PickupCoordinator(
         inbox.send(PickupEvent.Tick(clock()))
       }
     }
-    listenScope.launch { for (event in inbox) handle(event) }
+    listenScope.launch {
+      for (event in inbox) {
+        if (!isActive) break
+        handle(event)
+      }
+    }
     job = listening
     return listenScope
   }
@@ -175,6 +203,7 @@ class PickupCoordinator(
     job = null
   }
 
+  @Synchronized
   private fun handle(event: PickupEvent) {
     val current = _state.value ?: return
     val now = clock()

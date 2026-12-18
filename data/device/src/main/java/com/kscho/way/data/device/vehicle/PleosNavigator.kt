@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.kscho.way.data.device.launcher.ScreenLauncher
+import com.kscho.way.data.navigation.PickupTrack
 import com.kscho.way.domain.gateway.Navigator
 import com.kscho.way.domain.model.geo.Geo
 import com.kscho.way.domain.model.geo.LatLng

@@ -7,6 +7,7 @@ import com.kscho.way.domain.model.message.PassengerText
 import com.kscho.way.domain.model.passenger.LocationSharing
 import com.kscho.way.domain.model.passenger.PassengerStatus
 import com.kscho.way.domain.model.pickup.BoardingSource
+import com.kscho.way.domain.model.pickup.PickupOutcome
 import com.kscho.way.domain.model.place.Place
 import com.kscho.way.domain.model.route.NavEvent
 import com.kscho.way.domain.model.route.RoutePreview
@@ -446,6 +447,109 @@ class PickupCoordinatorTest {
     coordinator.arriveNow()
     runCurrent()
     assertTrue(errors.contains("정차 보고"))
+    assertTrue(coordinator.hasActivePickup)
+  }
+
+  @Test
+  fun cancel_whileDriving_closesOnServer_stopsGuidance_andKeepsNoHistory() = runTest {
+    val coordinator = coordinator()
+    coordinator.start(Fixtures.plan())
+    runCurrent()
+
+    coordinator.cancel()
+    runCurrent()
+    assertNull(coordinator.state.value)
+    assertFalse(coordinator.hasActivePickup)
+    assertEquals(1, nav.stopped)
+    assertEquals(PickupOutcome(boarded = false, boardedAtMillis = null, waitedSeconds = null, pickupLocationChanges = 0, boardingSource = null), repo.completed.single())
+    assertTrue(history.saved.isEmpty())
+
+    nav.events.emit(NavEvent.Progress(null, 4 * 60, 1_100, 12 * 60_000L))
+    runCurrent()
+    assertTrue(repo.driverReports.isEmpty())
+    assertTrue(repo.arrivingSoon.isEmpty())
+
+    coordinator.start(Fixtures.plan())
+    assertEquals(2, repo.created.size)
+  }
+
+  @Test
+  fun cancel_whileWaiting_reportsHowLongTheDriverWaited_andStopsTheTimer() = runTest {
+    val coordinator = coordinator()
+    val effects = collectEffects(coordinator)
+    coordinator.start(Fixtures.plan())
+    coordinator.arriveNow()
+    runCurrent()
+    assertEquals(PickupPhase.WAITING, coordinator.state.value?.phase)
+
+    advanceTimeBy(20_000)
+    coordinator.cancel()
+    runCurrent()
+    assertEquals(20, repo.completed.single().waitedSeconds)
+    assertFalse(repo.completed.single().boarded)
+
+    advanceTimeBy(60_000)
+    runCurrent()
+    assertEquals(0, effects.count { it is PickupEffect.OfferCall })
+    assertNull(coordinator.state.value)
+  }
+
+  @Test
+  fun cancel_afterBoarding_behavesLikeFinish() = runTest {
+    val coordinator = coordinator()
+    val dest = Place("p-dest", "연남동 00 식당", "서울 마포구 연남동", LatLng(37.5620, 126.9250))
+    coordinator.start(Fixtures.plan().copy(destination = dest))
+    runCurrent()
+    door.boardings.emit(testScheduler.currentTime)
+    runCurrent()
+
+    coordinator.cancel()
+    runCurrent()
+    assertEquals(dest.location, nav.handedOverTo)
+    assertTrue(repo.completed.single().boarded)
+    assertEquals(1, history.saved.size)
+    assertNull(coordinator.state.value)
+  }
+
+  @Test
+  fun cancel_withoutPickup_doesNothing() = runTest {
+    val coordinator = coordinator()
+    coordinator.cancel()
+    runCurrent()
+    assertEquals(0, nav.stopped)
+    assertTrue(repo.completed.isEmpty())
+  }
+
+  @Test
+  fun cancel_whenServerFails_isPassedToOnError_andStillClears() = runTest {
+    val coordinator = coordinator()
+    coordinator.start(Fixtures.plan())
+    repo.failReports = FailState(-1, "네트워크")
+    coordinator.cancel()
+    runCurrent()
+    assertTrue(errors.contains("픽업 취소 보고"))
+    assertNull(coordinator.state.value)
+  }
+
+  @Test
+  fun passengerStreamFailure_isReported_andThePickupGoesOn() = runTest {
+    val coordinator = coordinator()
+    val effects = collectEffects(coordinator)
+    repo.passengerFailure = IllegalStateException("동승자 소켓 응답을 읽지 못함")
+    coordinator.start(Fixtures.plan())
+    runCurrent()
+    assertTrue(errors.contains("동승자 상태"))
+    assertTrue(coordinator.state.value!!.passenger.linkOpened)
+
+    nav.events.emit(NavEvent.Progress(null, 4 * 60, 1_100, 12 * 60_000L))
+    runCurrent()
+    assertEquals(1, repo.arrivingSoon.size)
+
+    nav.events.emit(NavEvent.Arrived(testScheduler.currentTime))
+    runCurrent()
+    advanceTimeBy(46_000)
+    runCurrent()
+    assertEquals(1, effects.count { it is PickupEffect.OfferCall })
     assertTrue(coordinator.hasActivePickup)
   }
 

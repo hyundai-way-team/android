@@ -34,9 +34,11 @@ plugins {
 
 rootProject.name = "Way"
 include(":app")
+include(":auto")
 include(":domain")
 include(":data")
 include(":data:device")
+include(":data:phone")
 include(":presentation")
 include(":presentation:component")
 include(":presentation:map")

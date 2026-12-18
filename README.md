@@ -158,18 +158,24 @@ sequenceDiagram
 presentation ─▶ domain ◀─ data ◀─ data:device
       ▲                              ▲
       └────────────── app ───────────┘
+
+                domain ◀─ data ◀─ data:phone ◀─ auto
 ```
+
+아래 줄은 Android Auto 앱입니다. 화면 모듈 없이 `:auto`가 차 화면과 휴대폰 화면을 함께 갖고, `:data:phone`을 거쳐 같은 domain·data 를 씁니다(Hilt 대신 `AutoGraph`에서 손으로 묶음).
 
 | 모듈 | 하는 일 |
 |---|---|
 | `:domain` | 순수 Kotlin. 기능별 `model`·`repository`·`usecase`, 바깥 장치 인터페이스(`gateway`: 내비, 도어, 문자, 시계), 픽업 규칙(`PickupRules`)과 픽업 진행(`PickupCoordinator`), 결과 타입 `ApiState` |
 | `:data` | 순수 Kotlin. Retrofit `WayApi`, `request`·`response`·`mapper`, 원격·로컬 데이터 소스(동승자 상태 WebSocket, 지난 픽업 파일, 오프라인 장소 색인), 저장소 구현, 서버 없이 쓰는 `fake` |
 | `:data:device` | Android. Pleos SDK 연동(내비 `PleosNavigator`, 도어 `PleosBoardingSensor`, 문자 `PleosMessenger`), 기기 연락처, 내 차 정보 |
+| `:data:phone` | Android. Pleos 없는 휴대폰용 구현. 휴대폰 위치로 픽업을 따라가는 `PhoneNavigator`(길 안내는 운전자가 고른 내비 앱에 넘김), 버튼으로만 받는 탑승 `ManualBoardingSensor`, 문구를 채운 문자 앱을 여는 `PhoneMessenger`, 내 차 정보 |
 | `:presentation:component` | 테마, 공용 컴포넌트, `BaseViewModel<UiState, UiEvent>` |
 | `:presentation:map` | MapLibre 오프라인 지도(`WayMap`)와 마커 |
 | `:presentation:home` · `:plan` · `:drive` | 화면별 `ViewModel`·`Route`·`Screen`. 홈(D-01), 출발 전(D-02~D-05), 주행·대기·탑승(D-06~D-11) |
 | `:presentation` | 화면 이동(Navigation3) |
 | `:app` | `Application`, `MainActivity`, Hilt 모듈(`di`), 포그라운드 서비스와 음성 안내, Gleo |
+| `:auto` | Android Auto 앱. 차 화면(`car`, Car App Library 템플릿), 픽업을 준비하는 휴대폰 화면(`phone`), 위치 포그라운드 서비스와 음성 안내. `:domain`·`:data`·`:data:phone`을 Hilt 없이 `AutoGraph`에서 묶습니다 |
 | `:server` | Ktor 임시 서버. 픽업 세션과 참여 링크, 차와 동승자 웹을 잇는 WebSocket, 동승자 웹(`/p/{token}`), 정차 금지 구간 API |
 
 ## 소스에서 빌드하기
@@ -216,6 +222,42 @@ adb shell am broadcast --user 10 -a com.kscho.way.debug.CLEAR_PICKUP -p com.ksch
 ```
 
 차례대로 출발, 정차, 탑승, 픽업 지우기입니다. 에뮬레이터의 차 위치는 한곳에 고정돼 있어서, 주행 장면은 `DEMO_ROUTE`로 실제 차도 경로(`위도,경도;…`)를 빠르게 달리게 해 봅니다. 쓰는 법은 `app/src/debug/java/com/kscho/way/debug/DebugPickupReceiver.kt` 주석에 있습니다. 실제 도어로 시험하려면 에뮬레이터 Virtual Console(`adb forward tcp:8088 tcp:8088` 뒤 http://127.0.0.1:8088)에서 앞 오른쪽 문을 열었다 닫습니다.
+
+### Android Auto
+
+`:auto`는 Pleos 차가 아닌 일반 차에서 Android Auto로 쓰는 앱입니다. 휴대폰에 설치하고, 차(또는 DHU)에 연결하면 차 화면에 WAY가 뜹니다.
+
+```bash
+./gradlew :auto:assembleDebug
+```
+
+```bash
+adb install -r auto/build/outputs/apk/debug/auto-debug.apk
+```
+
+서버 주소와 시연 모드는 `local.properties`의 `way.serverUrl`·`way.demo`나 `-Pway.serverUrl=…`·`-Pway.demo=true`로 바꿉니다. 기본은 임시 서버 `https://way.posktop.duckdns.org`입니다. 디버그 빌드는 `10.0.2.2`·`127.0.0.1`의 http 서버도 받으므로, 에뮬레이터에서는 `-Pway.serverUrl=http://10.0.2.2:8080`으로 로컬 서버에 붙습니다. DHU 시험은 실제 휴대폰에서 돌아 `10.0.2.2`가 닿지 않으니, 기본 임시 서버를 쓰거나 `adb reverse tcp:8080 tcp:8080` 뒤 `http://127.0.0.1:8080`을 씁니다. `way.demo=true`면 앱 안 가짜 서버와 20배속 모의 주행으로 움직이고, 차 화면 첫 줄에 시연용 픽업이 나옵니다.
+
+- **픽업 준비는 휴대폰에서 합니다.** 차 화면에서는 글자를 칠 수 없어서, 휴대폰 앱에서 연락처(시스템 선택 화면이라 연락처 권한이 필요 없음)와 픽업 장소, 목적지를 골라 "차 화면에 올려두기"를 누릅니다. 차 화면 홈에는 준비한 픽업, 지난 픽업 순으로 나옵니다.
+- **"내 차"를 먼저 저장합니다.** 색과 차종, 차 번호, 운전자 이름이 동승자 링크와 출발 문자에 나갑니다. 저장하기 전에는 차 화면에서 출발할 수 없습니다. 시연 모드만 예시 차를 씁니다.
+- **길 안내는 운전자가 쓰는 내비 앱이 합니다.** 서버에 픽업이 만들어지면 `geo:` 목적지를 Android Auto에 넘깁니다. 도착은 위치가 픽업 위치 35m 안에 들어올 때나 "도착했어요"를 누를 때로 봅니다. 탑승은 "탑승 완료" 버튼으로만 받습니다.
+- **위치는 차가 주는 것을 먼저 씁니다.** 차 화면에 떠 있는 앱은 위치에 대해 백그라운드로 취급돼, Android 14부터는 차에서 시작한 픽업의 위치 서비스가 막힐 수 있습니다. 그래서 차 화면이 떠 있는 동안은 Android Auto가 주는 차 위치(CarSensors)를 먼저 쓰고, 없으면 휴대폰 위치를 씁니다. 위치를 하나도 받지 못하면 차 화면에 "도착했어요"를 누르라고 나옵니다. 휴대폰에서 정확한 위치를 허용해야 합니다.
+- **링크 문자는 운전자가 직접 보냅니다.** 앱이 문자를 몰래 보내지 않습니다. 출발하면 알림이 뜨고, 알림이나 휴대폰 화면의 "링크 문자 보내기"를 누르면 문구가 채워진 문자 앱이 열립니다.
+
+차 없이 시험할 때는 Desktop Head Unit(DHU)을 씁니다.
+
+1. SDK Manager의 SDK Tools에서 "Android Auto Desktop Head Unit Emulator"를 설치합니다.
+2. 휴대폰 Android Auto 설정에서 버전을 열 번 눌러 개발자 모드를 켜고, 개발자 설정의 "알 수 없는 출처"를 켠 뒤 메뉴에서 "헤드 유닛 서버 시작"을 누릅니다.
+3. 휴대폰을 USB로 연결하고 DHU를 띄웁니다.
+
+```bash
+adb forward tcp:5277 tcp:5277
+```
+
+```bash
+$ANDROID_HOME/extras/google/auto/desktop-head-unit
+```
+
+디버그 빌드는 DHU를 포함한 모든 호스트를 받고, 릴리스 빌드는 Android Auto 같은 알려진 호스트만 받습니다.
 
 ### 서버
 
@@ -267,8 +309,10 @@ push 배포는 이 순서로 켭니다.
 ### 테스트
 
 ```bash
-./gradlew :domain:test :data:test :data:device:testDebugUnitTest :presentation:map:testDebugUnitTest :presentation:drive:testDebugUnitTest :app:testDebugUnitTest :server:test
+./gradlew :domain:test :data:test :data:phone:testDebugUnitTest :presentation:map:testDebugUnitTest :presentation:drive:testDebugUnitTest :app:testDebugUnitTest :auto:testDebugUnitTest :server:test
 ```
+
+`:data:phone`과 `:auto` 시험은 Robolectric(Android 15, SDK 35)으로 JVM에서 돌고, 차 화면은 Car App Library `app-testing`으로 시험합니다. 시험용 호스트는 한 작업에 템플릿 5개라는 한도를 세지 않아서, `:auto` 시험의 `HostQuota`가 실제 호스트처럼 세어 홈부터 탑승·취소까지 5개를 넘지 않는지 봅니다.
 
 ## 데이터와 라이선스
 
