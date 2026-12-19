@@ -4,7 +4,10 @@ import com.kscho.way.domain.model.geo.Geo
 import com.kscho.way.domain.model.geo.LatLng
 import java.time.Instant
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -88,6 +91,26 @@ class TmapClientTest {
       "startX=126.9821773&startY=37.5646865&endX=126.9877854&endY=37.5659696&reqCoordType=WGS84GEO&resCoordType=WGS84GEO&searchOption=0&totalValue=2",
       request.body.readUtf8(),
     )
+  }
+
+  @Test
+  fun answers_areReadOnTheParseDispatcher_notOnTheCallersThread() = runBlocking {
+    answer(200, "car-route-full.json")
+    answer(200, "pois-sinchon.json")
+    var dispatched = 0
+    val parse =
+      object : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+          dispatched++
+          Dispatchers.Default.dispatch(context, block)
+        }
+      }
+    val tmap = TmapClient(KEY, TmapHttp.client(), server.url("/").toString(), clock = { now }, parseContext = parse)
+
+    assertTrue(tmap.carRoute(car, pickup) is TmapResult.Found)
+    assertEquals(1, dispatched)
+    assertTrue(tmap.searchPois("신촌역", sinchon) is TmapResult.Found)
+    assertEquals(2, dispatched)
   }
 
   @Test

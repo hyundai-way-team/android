@@ -4,7 +4,10 @@ import com.kscho.way.domain.model.geo.LatLng
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.Locale
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -33,6 +36,7 @@ interface TmapRoutes {
  * - 오류: 401·403 이면 이 실행이 끝날 때까지 부르지 않고, 429 QUOTA_EXCEEDED 면 그 묶음을 한국 시각 자정까지,
  *   429 THROTTLED 면 2초 쉰다. 경로 400 은 [TmapResult.NoRoute], 5xx·연결·시간 초과는 [TmapResult.Unavailable] 이다.
  * - 로그: 까닭마다 1분에 한 번만 적고 키와 좌표는 적지 않는다.
+ * - 스레드: 답 본문(경로는 100KB 를 넘기도 한다)은 [parseContext] 에서 읽는다. 화면(Main)에서 불러도 화면 스레드에서 JSON 을 풀지 않는다.
  */
 class TmapClient(
   private val appKey: String,
@@ -42,6 +46,7 @@ class TmapClient(
   limits: TmapLimits = TmapLimits(),
   private val routeBody: RouteBodyEncoding = RouteBodyEncoding.DEFAULT,
   log: (String) -> Unit = {},
+  private val parseContext: CoroutineContext = Dispatchers.Default,
 ) : TmapPlaces, TmapRoutes {
   private enum class Api(val label: String) {
     ROUTES("경로"),
@@ -179,7 +184,7 @@ class TmapClient(
         log.warn("${api.name}-network", "TMAP ${api.label} 연결 실패(${e.javaClass.simpleName})")
         return TmapResult.Unavailable(TmapFailure.NETWORK)
       }
-    return answer(api, quota, reply, onBadRequest, read)
+    return withContext(parseContext) { answer(api, quota, reply, onBadRequest, read) }
   }
 
   private fun <T> answer(api: Api, quota: TmapQuota, reply: HttpReply, onBadRequest: TmapResult<T>, read: (String) -> TmapResult<T>?): TmapResult<T> {
