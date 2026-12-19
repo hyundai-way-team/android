@@ -11,7 +11,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-class PreparedPickupStore(private val file: File) {
+/**
+ * 휴대폰에서 준비해 둔 픽업 하나를 파일에 둔다. TMAP 검색으로 고른 장소는 저장한 지 [Place.TMAP_KEEP_MILLIS] 가 지나면
+ * 앱을 켤 때 쓰지 않는다(TMAP 약관: 받은 데이터를 저장한 뒤 24시간 넘게 쓰지 못함). 픽업 장소가 TMAP 장소면 준비한 픽업을 지우고,
+ * 목적지만 TMAP 장소면 목적지만 뺀다.
+ */
+class PreparedPickupStore(private val file: File, private val clock: () -> Long = System::currentTimeMillis) {
   private val json = Json { ignoreUnknownKeys = true }
   private val _current = MutableStateFlow(load())
   val current: StateFlow<PickupCandidate?> = _current.asStateFlow()
@@ -19,8 +24,7 @@ class PreparedPickupStore(private val file: File) {
   @Synchronized
   fun save(candidate: PickupCandidate) {
     val place = candidate.place ?: return
-    file.parentFile?.mkdirs()
-    file.writeText(json.encodeToString(StoredPrepared(candidate.passenger.stored(), place.stored(), candidate.destination?.stored())))
+    write(StoredPrepared(candidate.passenger.stored(), place.stored(), candidate.destination?.stored(), savedAtMillis = clock()))
     _current.value = PickupCandidate.prepared(candidate.passenger, place, candidate.destination)
   }
 
@@ -32,10 +36,22 @@ class PreparedPickupStore(private val file: File) {
 
   private fun load(): PickupCandidate? {
     if (!file.exists()) return null
-    return runCatching {
-      val stored = json.decodeFromString<StoredPrepared>(file.readText())
-      PickupCandidate.prepared(stored.passenger.domain(), stored.place.domain(), stored.destination?.domain())
-    }.getOrNull()
+    val stored = runCatching { json.decodeFromString<StoredPrepared>(file.readText()) }.getOrNull() ?: return null
+    // 저장한 때가 없는 파일(이 규칙 전에 쓴 것)은 지난 것으로 본다
+    val expired = stored.savedAtMillis.let { it == null || clock() - it >= Place.TMAP_KEEP_MILLIS }
+    val place = stored.place.domain()
+    if (expired && place.fromTmap) {
+      file.delete()
+      return null
+    }
+    val destination = stored.destination?.domain()?.takeUnless { expired && it.fromTmap }
+    if (destination == null && stored.destination != null) runCatching { write(stored.copy(destination = null)) }
+    return PickupCandidate.prepared(stored.passenger.domain(), place, destination)
+  }
+
+  private fun write(stored: StoredPrepared) {
+    file.parentFile?.mkdirs()
+    file.writeText(json.encodeToString(stored))
   }
 }
 
@@ -46,7 +62,7 @@ private data class StoredContact(val id: String, val name: String, val phone: St
 private data class StoredPlace(val id: String, val name: String, val address: String, val lat: Double, val lng: Double)
 
 @Serializable
-private data class StoredPrepared(val passenger: StoredContact, val place: StoredPlace, val destination: StoredPlace? = null)
+private data class StoredPrepared(val passenger: StoredContact, val place: StoredPlace, val destination: StoredPlace? = null, val savedAtMillis: Long? = null)
 
 private fun Contact.stored() = StoredContact(id, name, phone)
 

@@ -1,10 +1,12 @@
 package com.kscho.way.domain.pickup
 
 import com.kscho.way.domain.model.contact.Contact
+import com.kscho.way.domain.model.geo.LatLng
 import com.kscho.way.domain.model.pickup.BoardingSource
 import com.kscho.way.domain.model.pickup.PickupOutcome
 import com.kscho.way.domain.model.pickup.PickupRecord
 import com.kscho.way.domain.model.place.LocationDescription
+import com.kscho.way.domain.model.place.Place
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -42,5 +44,32 @@ class PickupRecordsTest {
   fun add_keepsAtMostMax() {
     val many = (1..5).map { record("r$it", title = "장소 $it") }
     assertEquals(listOf("new", "r1", "r2"), PickupRecords.add(many, record("new"), max = 3).map(PickupRecord::id))
+  }
+
+  @Test
+  fun of_keepsOnlyTheOfflineWording_whenThePinWasDescribedWithTmap() {
+    val offline = LocationDescription(LocationDescription.UNNAMED_TITLE, "큰길에서 떨어진 곳")
+    val shown = LocationDescription("신촌역(2호선) 앞", "마포구 신촌로 지하 90", withoutTmap = offline)
+    val state = Fixtures.state().let { it.copy(plan = it.plan.copy(pickupPoint = it.plan.pickupPoint.copy(description = shown))) }
+
+    val r = PickupRecords.of(state, outcome, endedAtMillis = 1_000L)
+
+    assertEquals(offline, r.pickupPoint.description)
+    assertEquals(state.plan.pickupPoint.location, r.pickupPoint.location)
+  }
+
+  @Test
+  fun withoutExpiredTmap_dropsTmapPlaces_aDayAfterThePickupEnded_only() {
+    val tmapPlace = Place("tmap:1102539", "신촌역[2호선]", "서울 마포구 노고산동", LatLng(37.5552756, 126.9367251))
+    val day = Place.TMAP_KEEP_MILLIS
+    val fresh = record("fresh").copy(place = tmapPlace, endedAtMillis = 10 * day)
+    val old = record("old").copy(place = tmapPlace, endedAtMillis = 9 * day)
+    val offline = record("offline").copy(endedAtMillis = 0L)
+
+    val kept = PickupRecords.withoutExpiredTmap(listOf(fresh, old, offline), nowMillis = 10 * day)
+
+    assertEquals(listOf(fresh, old.copy(place = null), offline), kept)
+    assertEquals(old.pickupPoint, kept[1].pickupPoint)
+    assertEquals(listOf(fresh, old, offline), PickupRecords.withoutExpiredTmap(listOf(fresh, old, offline), nowMillis = 10 * day - 1))
   }
 }

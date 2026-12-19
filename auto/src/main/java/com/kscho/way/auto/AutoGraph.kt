@@ -27,11 +27,15 @@ import com.kscho.way.data.phone.messaging.PhoneMessenger
 import com.kscho.way.data.phone.messaging.TextNotification
 import com.kscho.way.data.phone.navigation.PhoneNavigator
 import com.kscho.way.data.phone.navigation.ServerRouteEstimator
+import com.kscho.way.data.phone.navigation.TmapRouteEstimator
 import com.kscho.way.data.phone.vehicle.PhoneVehicleProfileRepository
 import com.kscho.way.data.repository.history.PickupHistoryRepositoryImpl
 import com.kscho.way.data.repository.pickup.PickupRepositoryImpl
 import com.kscho.way.data.repository.place.PlaceRepositoryImpl
 import com.kscho.way.data.repository.restriction.StopRestrictionRepositoryImpl
+import com.kscho.way.data.tmap.TmapClient
+import com.kscho.way.data.tmap.TmapHttp
+import com.kscho.way.data.tmap.place.TmapPlaceRepository
 import com.kscho.way.domain.gateway.Clock
 import com.kscho.way.domain.gateway.Navigator
 import com.kscho.way.domain.pickup.PickupCoordinator
@@ -47,7 +51,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-data class AutoConfig(val serverUrl: String, val demo: Boolean, val tmapAppKey: String = "")
+/** [tmapBaseUrl] 은 디버그 빌드에서만 찬다(로컬 스텁). 비어 있으면 TMAP 을 부른다. */
+data class AutoConfig(val serverUrl: String, val demo: Boolean, val tmapAppKey: String = "", val tmapBaseUrl: String = "")
 
 class AutoGraph(private val app: Application, val config: AutoConfig) {
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -61,17 +66,25 @@ class AutoGraph(private val app: Application, val config: AutoConfig) {
   private val phoneLocation = LocationManagerSource(app)
   val location = CarLocation(phoneLocation)
   val handoff = CarNavigationHandoff(app)
+
+  /** TMAP REST. 키가 비었거나 시연 모드면 null 이고, 그때 장소 검색은 오프라인 색인만, 남은 시간은 서버와 직선 어림만 쓴다. */
+  private val tmapClient: TmapClient? =
+    if (config.demo) null else TmapClient.createOrNull(config.tmapAppKey, config.tmapBaseUrl, TmapHttp.client(client), log = { Log.w("WayTmap", it) })
+
+  /** 남은 거리와 시간: TMAP(3.5초), 서버 /api/routes/car(8초), 직선 어림 순서. */
   private val navigator: Navigator =
-    if (config.demo) SimulatedNavigator(scope, clock) else PhoneNavigator(location, ServerRouteEstimator(api), handoff, scope, clock)
+    if (config.demo) SimulatedNavigator(scope, clock)
+    else PhoneNavigator(location, TmapRouteEstimator.wrap(ServerRouteEstimator(api), tmapClient), handoff, scope, clock)
   val tmap = TmapLauncher(app, config.tmapAppKey)
 
   val messenger = PhoneMessenger(TextNotification(app), log = { Log.i("WayText", it) })
   val vehicles = PhoneVehicleProfileRepository(app, fallback = if (config.demo) PhoneVehicleProfileRepository.DEMO else null)
-  val prepared = PreparedPickupStore(File(app.filesDir, PREPARED_FILE))
-  private val places = PlaceRepositoryImpl(open = { app.assets.open(PlaceIndexReader.ASSET_PATH) }, origin = { location.last })
+  val prepared = PreparedPickupStore(File(app.filesDir, PREPARED_FILE), clock)
+  private val offlinePlaces = PlaceRepositoryImpl(open = { app.assets.open(PlaceIndexReader.ASSET_PATH) }, origin = { location.last })
+  private val places = TmapPlaceRepository.wrap(offlinePlaces, tmapClient) { location.last }
   val history: PickupHistoryRepository =
     PickupHistoryRepositoryImpl(
-      PickupHistoryFileDataSource(File(app.filesDir, HISTORY_FILE), seed = { if (config.demo) FakeWorld.demoHistory(clock()) else emptyList() })
+      PickupHistoryFileDataSource(File(app.filesDir, HISTORY_FILE), seed = { if (config.demo) FakeWorld.demoHistory(clock()) else emptyList() }, clock = clock)
     )
 
   val coordinator =
@@ -121,7 +134,7 @@ class AutoGraph(private val app: Application, val config: AutoConfig) {
       }
     }
     scope.launch { coordinator.state.map { it == null }.distinctUntilChanged().collect { ended -> if (ended) messenger.clear() } }
-    scope.launch { runCatching { places.warmUp() }.onFailure { Log.w("WayPlaces", "장소 색인을 읽지 못함", it) } }
+    scope.launch { runCatching { offlinePlaces.warmUp() }.onFailure { Log.w("WayPlaces", "장소 색인을 읽지 못함", it) } }
   }
 
   private companion object {

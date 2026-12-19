@@ -8,6 +8,9 @@ import com.kscho.way.data.repository.history.PickupHistoryRepositoryImpl
 import com.kscho.way.data.repository.pickup.PickupRepositoryImpl
 import com.kscho.way.data.repository.place.PlaceRepositoryImpl
 import com.kscho.way.data.repository.restriction.StopRestrictionRepositoryImpl
+import com.kscho.way.data.tmap.TmapClient
+import com.kscho.way.data.tmap.place.TmapPlaceRepository
+import com.kscho.way.domain.model.geo.LatLng
 import com.kscho.way.domain.pickup.PickupDraft
 import com.kscho.way.domain.repository.contact.ContactRepository
 import com.kscho.way.domain.repository.history.PickupHistoryRepository
@@ -43,9 +46,6 @@ abstract class RepositoryModule {
   @Singleton
   abstract fun bindPickupRepository(impl: PickupRepositoryImpl): PickupRepository
 
-  @Binds
-  abstract fun bindPlaceRepository(impl: PlaceRepositoryImpl): PlaceRepository
-
   companion object {
     @Provides
     @Singleton
@@ -56,8 +56,22 @@ abstract class RepositoryModule {
     ): PlaceRepositoryImpl =
       PlaceRepositoryImpl(
         open = { context.assets.open(PlaceIndexReader.ASSET_PATH) },
-        origin = { draft.check.value?.point?.location ?: draft.place.value?.location ?: carLocation.last },
+        origin = placeOrigin(draft, carLocation),
       )
+
+    /** 키가 있으면 TMAP 을 먼저 보고, 없거나 TMAP 이 답하지 못하면 오프라인 색인으로 답한다. */
+    @Provides
+    @Singleton
+    fun providePlaceRepository(
+      offline: PlaceRepositoryImpl,
+      tmap: TmapClient?,
+      draft: PickupDraft,
+      carLocation: CarLocationTracker,
+    ): PlaceRepository = TmapPlaceRepository.wrap(offline, tmap, placeOrigin(draft, carLocation))
+
+    /** 검색 중심. 핀을 맞춘 자리, 고른 장소, 차 위치 순서로 본다. */
+    private fun placeOrigin(draft: PickupDraft, carLocation: CarLocationTracker): suspend () -> LatLng? =
+      { draft.check.value?.point?.location ?: draft.place.value?.location ?: carLocation.last }
 
     @Provides
     @Singleton

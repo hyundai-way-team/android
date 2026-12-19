@@ -6,6 +6,16 @@ plugins {
   alias(libs.plugins.ksp)
 }
 
+apply(from = rootProject.file("gradle/way-properties.gradle.kts"))
+
+val wayProperty: (String) -> Provider<String> by extra
+val javaString: (String) -> String by extra
+
+// TMAP 앱 키(local.properties 의 tmap.appKey, -Ptmap.appKey, 환경 변수 TMAP_APP_KEY). 비어 있으면 TMAP 을 부르지 않는다
+val tmapAppKey = wayProperty("tmap.appKey").getOrElse("")
+// 디버그 빌드에서만 TMAP 대신 부를 주소(로컬 스텁 tools/tmap/stub_server.py). 릴리스는 늘 TMAP 이다
+val tmapBaseUrl = wayProperty("tmap.baseUrl").getOrElse("")
+
 android {
     namespace = "com.kscho.way"
     compileSdk = 36
@@ -19,12 +29,17 @@ android {
         ndk {
           abiFilters += listOf("arm64-v8a", "x86_64")
         }
+        buildConfigField("String", "TMAP_APP_KEY", javaString(tmapAppKey))
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "TMAP_BASE_URL", javaString(tmapBaseUrl))
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            buildConfigField("String", "TMAP_BASE_URL", "\"\"")
         }
     }
     compileOptions {
@@ -34,7 +49,7 @@ android {
     buildFeatures {
       compose = true
       aidl = false
-      buildConfig = false
+      buildConfig = true
       shaders = false
     }
 
@@ -88,6 +103,7 @@ dependencies {
 
   implementation(project(":data"))
   implementation(project(":data:device"))
+  implementation(project(":data:tmap"))
   implementation(project(":presentation"))
   implementation(project(":presentation:component"))
   implementation(libs.retrofit)
