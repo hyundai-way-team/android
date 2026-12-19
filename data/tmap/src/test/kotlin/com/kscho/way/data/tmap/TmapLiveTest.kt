@@ -1,7 +1,21 @@
 package com.kscho.way.data.tmap
 
+import com.kscho.way.data.tmap.route.TmapRouteNavigator
+import com.kscho.way.domain.gateway.Navigator
 import com.kscho.way.domain.model.geo.LatLng
+import com.kscho.way.domain.model.route.NavEvent
+import com.kscho.way.domain.model.route.RoutePreview
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -11,7 +25,7 @@ import org.junit.Test
 /**
  * 실제 TMAP(또는 로컬 스텁)에 묻는 시험. CI 와 평소 `./gradlew test` 에서는 건너뛴다.
  * TMAP_LIVE=1 과 TMAP_APP_KEY 가 있어야 돌고, TMAP_BASE_URL 을 주면 그 주소(tools/tmap/stub_server.py 등)를 부른다.
- * 실제 TMAP 에 물으면 경로안내 3번, POI 검색 1번, 지오코딩 1번을 쓴다.
+ * 실제 TMAP 에 물으면 경로안내 4번, POI 검색 1번, 지오코딩 1번을 쓴다.
  *
  * ```
  * TMAP_LIVE=1 TMAP_APP_KEY=<키> ./gradlew :data:tmap:test --tests '*TmapLiveTest' --rerun
@@ -48,6 +62,40 @@ class TmapLiveTest {
         assertTrue(route.path.size > 2)
         assertEquals(201, route.turns.last().turnType)
       }
+    }
+  }
+
+  @Test
+  fun routeNavigator_previewsTheTmapPath_andShowsTheFirstTurn() = runBlocking {
+    val pleos =
+      object : Navigator {
+        override val events = MutableSharedFlow<NavEvent>(extraBufferCapacity = 8)
+
+        override suspend fun currentLocation(): LatLng = cityHall
+
+        override suspend fun preview(destination: LatLng, name: String): RoutePreview = error("TMAP 이 답해야 해요")
+
+        override suspend fun startGuidance(destination: LatLng, name: String, address: String) = Unit
+
+        override fun stopGuidance() = Unit
+
+        override suspend fun handOver(destination: LatLng, name: String, address: String) = Unit
+      }
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    try {
+      val navigator = TmapRouteNavigator(pleos, client(), scope)
+      val preview = navigator.preview(euljiro, "을지로입구")
+      println("[TMAP] 경로 미리 보기 → ${preview.distanceMeters}m ${preview.durationSeconds}초, 점 ${preview.path.size}개")
+      assertTrue(preview.fromTmap && preview.path.size > 2)
+
+      navigator.startGuidance(euljiro, "을지로입구", "")
+      val turn = scope.async(start = CoroutineStart.UNDISPATCHED) { navigator.events.filterIsInstance<NavEvent.Turn>().first() }
+      pleos.events.emit(NavEvent.Progress(cityHall, 0, 0, 0L))
+      val first = withTimeout(5_000) { turn.await() }.instruction
+      println("[TMAP] 첫 안내 → ${first.distanceMeters}m 앞 ${first.kind.label} ${first.road}")
+      assertTrue(first.distanceMeters in 1..preview.distanceMeters)
+    } finally {
+      scope.cancel()
     }
   }
 
