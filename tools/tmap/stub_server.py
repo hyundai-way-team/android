@@ -22,7 +22,7 @@ android 와 ios 저장소에 같은 파일을 둔다.
 
 appKey 헤더가 없으면 TMAP 과 같은 401 을, --key 를 줬는데 다르면 403 을 준다. --quota N 이면 N 번 답한 뒤 429 QUOTA_EXCEEDED 를 준다.
 검색어에 '없는'이 있거나 주소 좌표가 한국 밖이면 204(답 없음), 경로 좌표가 한국 밖이면 400(1009)을 준다.
-요청마다 한 줄씩 적는다. 키는 적지 않는다.
+요청마다 경로와 답한 상태를 한 줄씩 적는다. 키, 좌표, 검색어는 적지 않는다(칸 이름만 적는다).
 """
 
 import argparse
@@ -100,6 +100,20 @@ FALLBACK_ADDRESS = {
         "mappingDistance": "0.0",
     }
 }
+
+
+# 로그에 값까지 적는 칸. 좌표(lat, lon, centerLat, centerLon)와 검색어는 칸 이름만, 키는 이름도 적지 않는다
+LOGGED_PARAMS = {"version", "searchType", "searchtypCd", "radius", "page", "count", "reqCoordType", "resCoordType", "coordType", "addressType"}
+
+
+def shown_query(query):
+    parts = []
+    for name, values in query.items():
+        if name.lower() == "appkey":
+            continue
+        for value in values:
+            parts.append(urlencode({name: value}) if name in LOGGED_PARAMS else f"{name}=…")
+    return "&".join(parts)
 
 
 def error_body(status, category, code, message):
@@ -291,8 +305,8 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length) if length > 0 else b""
         status, body, note = self.answer(method, url.path, query, raw)
         self.reply(status, body)
-        shown = {k: v for k, v in query.items() if k.lower() != "appkey"}
-        target = url.path + ("?" + urlencode(shown, doseq=True) if shown else "")
+        shown = shown_query(query)
+        target = url.path + ("?" + shown if shown else "")
         print(f"[stub] {method} {target} → {status} {note}", flush=True)
 
     def answer(self, method, path, query, raw):
