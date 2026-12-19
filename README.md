@@ -47,7 +47,7 @@
 
 필요한 설정입니다.
 
-- **인터넷:** 동승자 링크, 실시간 위치, 정차 금지 구간을 임시 서버에서 받습니다. 지도와 장소 검색은 앱 안에 있어서 인터넷 없이도 됩니다.
+- **인터넷:** 동승자 링크, 실시간 위치, 정차 금지 구간을 임시 서버에서 받습니다. 지도와 장소 검색은 앱 안에 있어서 인터넷 없이도 됩니다. TMAP 키를 넣은 빌드는 장소 검색과 주소를 TMAP에서 먼저 받고, TMAP에 닿지 않으면 앱 안 색인으로 찾습니다.
 - **권한:** 알림(헤드업 알림)과 연락처(동승자 고르기)를 허용합니다. Pleos 권한(문 상태, 내비 경로)은 매니페스트에 선언돼 있어서 따로 켤 것이 없습니다.
 - **연락처:** 에뮬레이터 주소록에 동승자로 고를 연락처를 한 명 이상 넣어 둡니다.
 - **문자:** 동승자 문자는 차에 블루투스로 연결된 운전자 휴대폰에서 Pleos 메시지로 나갑니다. 에뮬레이터엔 휴대폰이 없어서 출발할 때 Pleos 문자 화면이 '기기를 연결하세요'로 뜹니다. Way로 돌아오면 주행 화면이 이어집니다. 문자 내용과 동승자 링크는 `adb logcat -s WayText`로 볼 수 있습니다.
@@ -72,7 +72,7 @@
 | D-03 약속 장소 | D-04 핀 맞추기 |
 |---|---|
 | ![장소 검색 결과](docs/readme/d03-search.jpg) | ![핀이 버스정류장 앞이라 정차 금지 경고가 뜬 화면](docs/readme/d04-pin.jpg) |
-| 앱 안에 넣은 장소 색인으로 찾습니다. 인터넷 지도 API를 부르지 않습니다. | 지도를 움직여 핀을 정차할 자리에 맞춥니다. 버스정류장 둘레나 지정 주정차 금지구역에 걸리면 정차 금지 구간이라고 알려 줍니다. 정차 금지 구간은 핀 둘레 300m만 그립니다(홈 지도엔 그리지 않습니다). |
+| 앱 안에 넣은 장소 색인으로 찾습니다. TMAP 키를 넣은 빌드는 TMAP 장소 검색을 먼저 씁니다([TMAP](#tmap)). | 지도를 움직여 핀을 정차할 자리에 맞춥니다. 버스정류장 둘레나 지정 주정차 금지구역에 걸리면 정차 금지 구간이라고 알려 줍니다. 정차 금지 구간은 핀 둘레 300m만 그립니다(홈 지도엔 그리지 않습니다). |
 
 | D-05 픽업 후 목적지 | D-05 출발 확인 |
 |---|---|
@@ -146,7 +146,7 @@ sequenceDiagram
 
 정해 둔 것들입니다.
 
-- **지도와 장소 검색은 앱 안에 둡니다.** 공모전에서 쓸 수 있는 Pleos SDK에 지도가 없어서 MapLibre에 오프라인 지도 파일(OpenStreetMap, `app/src/main/assets/map/way.pmtiles`)과 오프라인 장소 색인(`assets/places/way-places.dat`)을 넣었습니다. 실행 중 외부 지도 API를 부르지 않습니다. Pleos 내비게이션 SDK가 열리면 그쪽으로 옮길 계획입니다.
+- **지도와 장소 검색은 앱 안에 둡니다.** 공모전에서 쓸 수 있는 Pleos SDK에 지도가 없어서 MapLibre에 오프라인 지도 파일(OpenStreetMap, `app/src/main/assets/map/way.pmtiles`)과 오프라인 장소 색인(`assets/places/way-places.dat`)을 넣었습니다. TMAP 키가 없으면 실행 중 외부 지도 API를 부르지 않습니다. 키가 있으면 장소 검색과 주소를 TMAP에서 먼저 받고, 앱 안 색인은 대안으로 남습니다. Pleos 내비게이션 SDK가 열리면 그쪽으로 옮길 계획입니다.
 - **정차 금지 구간은 공공데이터로 판단합니다.** 버스정류장 둘레와 지정 주정차 금지구역을 서버가 공공데이터로 만들어 내려 주고, 도착 예정 시각 기준의 판단은 앱이 합니다.
 - **탑승은 도어 센서로 판정합니다.** Vehicle SDK로 앞 오른쪽 문이 열렸다 닫히는 것을 봅니다. 도어 정보를 쓸 수 없으면 화면 버튼이나 Gleo에게 "탑승 완료"라고 말해서 알립니다.
 - **픽업까지는 Way 화면이 앞에 있습니다.** Pleos 내비는 경로를 걸면(requestRoute) 화면 앞으로 나와 다른 앱을 가립니다. 그래서 픽업 구간에는 경로를 걸지 않고, 화면 없는 길 계산(requestTrip)과 차 위치만 묻습니다. 탑승 뒤 5초가 지나거나 운전자가 버튼을 누르면 그때 목적지를 내비에 넘기고 내비가 앞으로 나옵니다. 픽업 구간에는 내비의 회전 안내가 없습니다.
@@ -163,7 +163,7 @@ presentation ─▶ domain ◀─ data ◀─ data:device
                 domain ◀─ data ◀─ data:phone ◀─ auto
 ```
 
-아래 줄은 Android Auto 앱입니다. 화면 모듈 없이 `:auto`가 차 화면과 휴대폰 화면을 함께 갖고, `:data:phone`을 거쳐 같은 domain·data 를 씁니다(Hilt 대신 `AutoGraph`에서 손으로 묶음).
+아래 줄은 Android Auto 앱입니다. 화면 모듈 없이 `:auto`가 차 화면과 휴대폰 화면을 함께 갖고, `:data:phone`을 거쳐 같은 domain·data 를 씁니다(Hilt 대신 `AutoGraph`에서 손으로 묶음). TMAP REST 클라이언트 `:data:tmap`은 `:domain`만 보고, `:app`과 `:auto`가 같이 씁니다.
 
 | 모듈 | 하는 일 |
 |---|---|
@@ -171,6 +171,7 @@ presentation ─▶ domain ◀─ data ◀─ data:device
 | `:data` | 순수 Kotlin. Retrofit `WayApi`, `request`·`response`·`mapper`, 원격·로컬 데이터 소스(동승자 상태 WebSocket, 지난 픽업 파일, 오프라인 장소 색인), 저장소 구현, 서버 없이 쓰는 `fake` |
 | `:data:device` | Android. Pleos SDK 연동(내비 `PleosNavigator`, 도어 `PleosBoardingSensor`, 문자 `PleosMessenger`), 기기 연락처, 내 차 정보 |
 | `:data:phone` | Android. Pleos 없는 휴대폰용 구현. 휴대폰 위치로 픽업을 따라가는 `PhoneNavigator`(길 안내는 운전자가 고른 내비 앱에 넘김), 버튼으로만 받는 탑승 `ManualBoardingSensor`, 문구를 채운 문자 앱을 여는 `PhoneMessenger`, 내 차 정보 |
+| `:data:tmap` | 순수 Kotlin. TMAP REST 클라이언트 `TmapClient`(자동차·보행자 경로, POI 검색, 역지오코딩), 기기 하루 몫과 메모리 캐시, TMAP을 먼저 보고 앱 안 색인으로 넘어가는 `TmapPlaceRepository` |
 | `:presentation:component` | 테마, 공용 컴포넌트, `BaseViewModel<UiState, UiEvent>` |
 | `:presentation:map` | MapLibre 오프라인 지도(`WayMap`)와 마커 |
 | `:presentation:home` · `:plan` · `:drive` | 화면별 `ViewModel`·`Route`·`Screen`. 홈(D-01), 출발 전(D-02~D-05), 주행·대기·탑승(D-06~D-11) |
@@ -276,24 +277,42 @@ GitHub Actions 워크플로는 `.github/workflows/android.yml`입니다. `develo
 
 ### TMAP
 
-TMAP 키가 없어도 모든 기능이 돌아갑니다. TMAP 링크는 키 없이 여는 스킴을 씁니다.
+TMAP 키가 없어도 모든 기능이 돌아갑니다. 키가 있으면 두 앱의 장소 검색과 주소를 TMAP에서 먼저 받습니다. TMAP 링크는 키 없이 여는 스킴을 씁니다.
 
+- **장소 검색:** 검색어가 두 글자 이상이면 TMAP POI 검색으로 8곳을 찾습니다. 검색 중심은 Pleos 앱이 핀을 맞춘 자리, 고른 장소, 차 위치 순서로 잡고, Android Auto 앱은 마지막으로 받은 위치로 잡습니다. 한 글자 검색어는 앱 안 장소 색인으로 찾습니다. TMAP이 답하지 못할 때(결과 없음, 키 오류, 하루 몫 소진, 연결 실패, 3.5초 넘김)도 색인으로 찾습니다.
+- **주소:** 핀 자리 설명의 제목("<장소> 앞", "<도로> 근처")은 앱 안 색인으로 만듭니다. 둘째 줄은 TMAP 역지오코딩 주소(도로명 주소와 건물 이름)로 바꿉니다. 색인이 둘레에서 아무것도 찾지 못하면 제목도 TMAP 주소로 씁니다.
+- **아껴 씁니다.** 무료 요금제의 하루 몫은 키 하나를 모든 기기가 나눠 씁니다. 그래서 기기 한 대는 하루(한국 날짜)에 경로 300번, POI 검색 2,000번, 주소 2,000번까지만 부릅니다. 같은 물음은 메모리에만 잠깐 기억하고(경로 60초, 검색과 주소 10분) 디스크에는 쓰지 않습니다. 401·403을 받으면 앱을 다시 켤 때까지, 429 QUOTA_EXCEEDED를 받으면 한국 시각 자정까지 TMAP을 부르지 않습니다.
 - **남은 시간은 서버에 묻습니다.** Android Auto 앱은 픽업 위치까지 남은 거리와 시간을 서버 `GET /api/routes/car`에 60초마다 묻고, 그 사이에는 다가간 만큼 줄여서 씁니다. 휴대폰이 서버에 닿지 않거나 8초 넘게 기다리면 휴대폰이 직선 어림을 씁니다.
 - **Android 휴대폰 화면:** 준비한 픽업과 진행 중인 픽업에 "TMAP으로 안내" 버튼이 있습니다. TMAP이 깔려 있으면 길안내 링크를 열고, 링크를 받는 앱이 없으면 TMAP만 열어 목적지를 직접 고르게 합니다. TMAP이 없으면 Play 스토어의 TMAP을 엽니다. 앱 키를 넣으면 공식 링크를 열고, 이 링크는 브라우저를 거쳐 TMAP으로 넘어갑니다. 그래서 키가 틀렸거나 상품을 사지 않았으면 브라우저에 403 오류가 남습니다. 차 화면에서는 TMAP을 직접 고를 수 없습니다. Android Auto는 `ACTION_NAVIGATE`를 운전자가 차에서 마지막에 쓴 내비 앱에 넘기므로, 차 화면에서 TMAP을 한 번 열어 두면 TMAP이 받습니다.
 - **링크 두 가지:** 공식 링크 `https://apis.openapi.sk.com/tmap/app/routes`는 앱 키가 필요하고 브라우저를 거쳐 열립니다. 키가 없으면 `tmap://?rGoName=…&rGoX=<경도>&rGoY=<위도>`를 씁니다. 이 스킴은 공식 문서에 없고 블로그와 커뮤니티에 나오는 방식입니다. 주소는 `:data`의 `TmapLinks`가 만들고, iPhone 앱과 같은 글자를 만들도록 같은 예시로 시험합니다.
 
-앱 키는 `local.properties`의 `tmap.appKey`에 넣습니다. `BuildConfig.TMAP_APP_KEY`로 들어갑니다. 키는 커밋하지 않습니다.
+앱 키는 `local.properties`의 `tmap.appKey`에 넣습니다. `-Ptmap.appKey=…`나 환경 변수 `TMAP_APP_KEY`로도 줄 수 있고, 여럿 있으면 `-P`, 환경 변수, `local.properties` 순서로 씁니다. Pleos 앱과 Android Auto 앱 모두 `BuildConfig.TMAP_APP_KEY`로 받습니다. 키는 커밋하지 않습니다.
+
+키 없이 시험할 때는 TMAP 흉내 서버를 띄웁니다. 디버그 빌드만 `tmap.baseUrl`을 보고, 릴리스 빌드는 늘 `https://apis.openapi.sk.com`을 부릅니다.
+
+```bash
+python3 tools/tmap/stub_server.py
+```
+
+```bash
+./gradlew :app:assembleDebug -Ptmap.appKey=test-key -Ptmap.baseUrl=http://10.0.2.2:8090
+```
+
+흉내 서버는 출발지와 도착지 사이에 직각으로 꺾는 길을 만들어 줍니다. 검색어에 '신촌'이 있으면 본보기 POI를, 나머지는 검색 중심 둘레에 만든 POI를 줍니다. 요청마다 한 줄씩 적고 키는 적지 않습니다. USB로 연결한 휴대폰의 Android Auto 앱으로 시험하려면 `adb reverse tcp:8090 tcp:8090` 뒤 `-Ptmap.baseUrl=http://127.0.0.1:8090`으로 빌드합니다.
+
+시험이 읽는 TMAP 응답 본보기는 `data/tmap/src/test/resources/tmap/`에 있습니다. 지금은 대부분 공식 문서를 보고 쓴 것입니다(같은 폴더의 README). `TMAP_LIVE=1 TMAP_APP_KEY=<키> ./gradlew :data:tmap:test --tests '*TmapLiveTest' --rerun`을 돌리면 실제 TMAP에 경로 3번, 검색 1번, 주소 1번을 묻습니다. 평소 `./gradlew test`와 CI에서는 건너뜁니다.
 
 사람이 해야 하는 일:
 
 1. SK open API(https://openapi.sk.com)에 가입하고 약관에 동의한 뒤 TMAP 상품(Free)을 구매해 앱 키를 받습니다.
 2. 앱 키를 각자 `local.properties`에 넣습니다.
-3. 실제 기기에서 확인합니다. TMAP이 깔린 Android 휴대폰에서 "TMAP으로 안내"가 길안내를 여는지, DHU나 차에서 TMAP을 한 번 연 뒤 WAY 출발이 TMAP으로 가는지 봅니다. TMAP 앱이 있어야 해서 아직 확인하지 못했습니다.
+3. `TMAP_APP_KEY=<키> tools/tmap/record_fixtures.sh`로 응답 본보기를 실제 응답으로 바꿉니다. 경로 요청 본문은 지금 문서대로 JSON으로 보냅니다. 스크립트가 form만 된다고 알려 주면 `RouteBodyEncoding.DEFAULT`를 `FORM`으로 바꿉니다.
+4. 실제 기기에서 확인합니다. TMAP이 깔린 Android 휴대폰에서 "TMAP으로 안내"가 길안내를 여는지, DHU나 차에서 TMAP을 한 번 연 뒤 WAY 출발이 TMAP으로 가는지 봅니다. TMAP 앱이 있어야 해서 아직 확인하지 못했습니다.
 
 ### 테스트
 
 ```bash
-./gradlew :domain:test :data:test :data:phone:testDebugUnitTest :presentation:map:testDebugUnitTest :presentation:drive:testDebugUnitTest :app:testDebugUnitTest :auto:testDebugUnitTest
+./gradlew :domain:test :data:test :data:tmap:test :data:phone:testDebugUnitTest :presentation:map:testDebugUnitTest :presentation:drive:testDebugUnitTest :app:testDebugUnitTest :auto:testDebugUnitTest
 ```
 
 `:data:phone`과 `:auto` 시험은 Robolectric(Android 15, SDK 35)으로 JVM에서 돌고, 차 화면은 Car App Library `app-testing`으로 시험합니다. 시험용 호스트는 한 작업에 템플릿 5개라는 한도를 세지 않아서, `:auto` 시험의 `HostQuota`가 실제 호스트처럼 세어 홈부터 탑승·취소까지 5개를 넘지 않는지 봅니다.
@@ -302,6 +321,7 @@ TMAP 키가 없어도 모든 기능이 돌아갑니다. TMAP 링크는 키 없�
 
 - 지도: © OpenMapTiles © OpenStreetMap contributors (ODbL). 타일은 OpenFreeMap에서 한 번 받아 `tools/map/build_offline_map.py`로 만듭니다.
 - 장소 색인: OpenStreetMap, `tools/map/build_places_index.py`
+- 장소 검색과 주소(TMAP 키가 있을 때): TMAP, SK open API
 - 정차 금지 구간(서버가 내려 줌): 국토교통부 전국 버스정류장 위치정보(공공데이터포털 15067528), 전국주정차금지(지정)구역표준데이터(공공데이터포털 15034542)와 그 도로의 OpenStreetMap 선
 - 차 길과 걷는 길(서버가 내려 줌): FOSSGIS 공개 OSRM(`routing.openstreetmap.de`, OpenStreetMap)
 - 글꼴: Pretendard (SIL Open Font License, `app/src/main/assets/licenses/Pretendard-OFL.txt`)
