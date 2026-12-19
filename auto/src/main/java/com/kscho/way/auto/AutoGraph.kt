@@ -27,6 +27,7 @@ import com.kscho.way.data.phone.messaging.PhoneMessenger
 import com.kscho.way.data.phone.messaging.TextNotification
 import com.kscho.way.data.phone.navigation.PhoneNavigator
 import com.kscho.way.data.phone.navigation.ServerRouteEstimator
+import com.kscho.way.data.phone.navigation.TmapRouteEstimator
 import com.kscho.way.data.phone.vehicle.PhoneVehicleProfileRepository
 import com.kscho.way.data.repository.history.PickupHistoryRepositoryImpl
 import com.kscho.way.data.repository.pickup.PickupRepositoryImpl
@@ -65,13 +66,16 @@ class AutoGraph(private val app: Application, val config: AutoConfig) {
   private val phoneLocation = LocationManagerSource(app)
   val location = CarLocation(phoneLocation)
   val handoff = CarNavigationHandoff(app)
-  private val navigator: Navigator =
-    if (config.demo) SimulatedNavigator(scope, clock) else PhoneNavigator(location, ServerRouteEstimator(api), handoff, scope, clock)
-  val tmap = TmapLauncher(app, config.tmapAppKey)
 
-  /** TMAP REST. 키가 비었거나 시연 모드면 null 이고, 그때 장소 검색은 오프라인 색인만 쓴다. */
+  /** TMAP REST. 키가 비었거나 시연 모드면 null 이고, 그때 장소 검색은 오프라인 색인만, 남은 시간은 서버와 직선 어림만 쓴다. */
   private val tmapClient: TmapClient? =
     if (config.demo) null else TmapClient.createOrNull(config.tmapAppKey, config.tmapBaseUrl, TmapHttp.client(client), log = { Log.w("WayTmap", it) })
+
+  /** 남은 거리와 시간: TMAP(3.5초), 서버 /api/routes/car(8초), 직선 어림 순서. */
+  private val navigator: Navigator =
+    if (config.demo) SimulatedNavigator(scope, clock)
+    else PhoneNavigator(location, TmapRouteEstimator.wrap(ServerRouteEstimator(api), tmapClient), handoff, scope, clock)
+  val tmap = TmapLauncher(app, config.tmapAppKey)
 
   val messenger = PhoneMessenger(TextNotification(app), log = { Log.i("WayText", it) })
   val vehicles = PhoneVehicleProfileRepository(app, fallback = if (config.demo) PhoneVehicleProfileRepository.DEMO else null)

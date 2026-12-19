@@ -26,6 +26,7 @@ kotlin {
 
 dependencies {
   api(project(":data"))
+  api(project(":data:tmap"))
   implementation(libs.androidx.core.ktx)
   implementation(libs.kotlinx.coroutines.android)
 
