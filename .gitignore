@@ -14,5 +14,6 @@
 .cxx
 local.properties
 
-# iOS 는 hyundai-way-team/ios 로 옮김. 전에 받은 ios/ 폴더(Secrets.xcconfig 포함)가 올라가지 않게 둔다
+# iOS 는 hyundai-way-team/ios 로 옮기고 서버는 이 저장소에서 뺐다. 전에 받은 ios/ 폴더(Secrets.xcconfig 포함)와 서버 빌드 폴더가 올라가지 않게 둔다
 /ios/
+/server/

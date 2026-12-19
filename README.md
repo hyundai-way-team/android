@@ -198,7 +198,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 | 값 | 뜻 |
 |---|---|
-| `SERVER_URL` | Way 서버 주소. 지금은 임시 서버 `https://way.posktop.duckdns.org`, 에뮬레이터에서 이 맥에 띄운 서버는 `http://10.0.2.2:8080`, `null`이면 앱 안 가짜 서버(`FakeWayApi`) |
+| `SERVER_URL` | Way 서버 주소. 지금은 임시 서버 `https://way.posktop.duckdns.org`, `null`이면 앱 안 가짜 서버(`FakeWayApi`) |
 | `SIMULATED_DRIVE` | `true`면 Pleos 내비 대신 20배속 모의 주행이라 D-06~D-10이 Way 화면에 그대로 보입니다 |
 | `TEXTS_VIA_PLEOS` | `false`면 문자 화면을 띄우지 않고 로그(`WayText`)만 남깁니다. 휴대폰을 연결할 수 없는 에뮬레이터에서 화면을 녹화할 때 씁니다 |
 | `DEMO_HISTORY` | `true`면 처음 설치할 때 지난 픽업 두 건을 넣어 둡니다 |
@@ -221,7 +221,13 @@ adb shell am broadcast --user 10 -a com.kscho.way.debug.BOARD -p com.kscho.way
 adb shell am broadcast --user 10 -a com.kscho.way.debug.CLEAR_PICKUP -p com.kscho.way
 ```
 
-차례대로 출발, 정차, 탑승, 픽업 지우기입니다. 에뮬레이터의 차 위치는 한곳에 고정돼 있어서, 주행 장면은 `DEMO_ROUTE`로 실제 차도 경로(`위도,경도;…`)를 빠르게 달리게 해 봅니다. 쓰는 법은 `app/src/debug/java/com/kscho/way/debug/DebugPickupReceiver.kt` 주석에 있습니다. 실제 도어로 시험하려면 에뮬레이터 Virtual Console(`adb forward tcp:8088 tcp:8088` 뒤 http://127.0.0.1:8088)에서 앞 오른쪽 문을 열었다 닫습니다.
+차례대로 출발, 정차, 탑승, 픽업 지우기입니다. 에뮬레이터의 차 위치는 한곳에 고정돼 있어서, 주행 장면은 `DEMO_ROUTE`로 실제 차도 경로를 빠르게 달리게 해 봅니다. `path`는 `위도,경도`를 `;`로 이은 점 두 개 이상, `speedup`은 배속(기본 6), `speed`는 초속 몇 m로 달릴지(기본 8)입니다. `DEMO_CLEAR`로 끕니다.
+
+```bash
+adb shell am broadcast --user 10 -a com.kscho.way.debug.DEMO_ROUTE -p com.kscho.way --es path '<위도,경도;위도,경도;…>' --ei speedup 6 --ef speed 8
+```
+
+실제 도어로 시험하려면 에뮬레이터 Virtual Console(`adb forward tcp:8088 tcp:8088` 뒤 http://127.0.0.1:8088)에서 앞 오른쪽 문을 열었다 닫습니다.
 
 ### Android Auto
 
@@ -235,7 +241,7 @@ adb shell am broadcast --user 10 -a com.kscho.way.debug.CLEAR_PICKUP -p com.ksch
 adb install -r auto/build/outputs/apk/debug/auto-debug.apk
 ```
 
-서버 주소와 시연 모드는 `local.properties`의 `way.serverUrl`·`way.demo`나 `-Pway.serverUrl=…`·`-Pway.demo=true`로 바꿉니다. 기본은 임시 서버 `https://way.posktop.duckdns.org`입니다. 디버그 빌드는 `10.0.2.2`·`127.0.0.1`의 http 서버도 받으므로, 에뮬레이터에서는 `-Pway.serverUrl=http://10.0.2.2:8080`으로 이 맥에 띄운 서버에 붙습니다. DHU 시험은 실제 휴대폰에서 돌아 `10.0.2.2`가 닿지 않으니, 기본 임시 서버를 쓰거나 `adb reverse tcp:8080 tcp:8080` 뒤 `http://127.0.0.1:8080`을 씁니다. `way.demo=true`면 앱 안 가짜 서버와 20배속 모의 주행으로 움직이고, 차 화면 첫 줄에 시연용 픽업이 나옵니다.
+서버 주소와 시연 모드는 `local.properties`의 `way.serverUrl`·`way.demo`나 `-Pway.serverUrl=…`·`-Pway.demo=true`로 바꿉니다. 기본은 임시 서버 `https://way.posktop.duckdns.org`입니다. 디버그 빌드는 `10.0.2.2`·`localhost`·`127.0.0.1`의 http 주소도 받습니다. `way.demo=true`면 앱 안 가짜 서버와 20배속 모의 주행으로 움직이고, 차 화면 첫 줄에 시연용 픽업이 나옵니다.
 
 - **픽업 준비는 휴대폰에서 합니다.** 차 화면에서는 글자를 칠 수 없어서, 휴대폰 앱에서 연락처(시스템 선택 화면이라 연락처 권한이 필요 없음)와 픽업 장소, 목적지를 골라 "차 화면에 올려두기"를 누릅니다. 차 화면 홈에는 준비한 픽업, 지난 픽업 순으로 나옵니다.
 - **"내 차"를 먼저 저장합니다.** 색과 차종, 차 번호, 운전자 이름이 동승자 링크와 출발 문자에 나갑니다. 저장하기 전에는 차 화면에서 출발할 수 없습니다. 시연 모드만 예시 차를 씁니다.
