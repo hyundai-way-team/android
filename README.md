@@ -148,7 +148,7 @@ sequenceDiagram
 
 정해 둔 것들입니다.
 
-- **지도와 장소 검색은 앱 안에 둡니다.** 공모전에서 쓸 수 있는 Pleos SDK에 지도가 없어서 MapLibre에 오프라인 지도 파일(OpenStreetMap, `app/src/main/assets/map/way.pmtiles`)과 오프라인 장소 색인(`assets/places/way-places.dat`)을 넣었습니다. TMAP 키가 없으면 실행 중 외부 지도 API를 부르지 않습니다. 키가 있으면 장소 검색, 주소, 경로를 TMAP에서 먼저 받고, 앱 안 색인과 Pleos 내비는 대안으로 남습니다. 키가 있어도 지도 그림은 앱 안 지도이고, TMAP 데이터는 그 위에 그립니다. Pleos 내비게이션 SDK가 열리면 그쪽으로 옮길 계획입니다.
+- **지도와 장소 검색은 앱 안에 둡니다.** 공모전에서 쓸 수 있는 Pleos SDK에 지도가 없어서 MapLibre에 오프라인 지도 파일(OpenStreetMap, `app/src/main/assets/map/way.pmtiles`)과 오프라인 장소 색인(`assets/places/way-places.dat`)을 넣었습니다. TMAP 키가 없으면 실행 중 외부 지도 API를 부르지 않습니다. 키가 있으면 장소 검색, 주소, 경로를 TMAP에서 먼저 받고, 앱 안 색인과 Pleos 내비는 대안으로 남습니다. 지도 그림은 TMAP 지도 SDK를 넣어 빌드하고 키가 있을 때만 TMAP 지도로 바뀌고, 그 밖에는 앱 안 지도 위에 TMAP 데이터를 그립니다. Pleos 내비게이션 SDK가 열리면 그쪽으로 옮길 계획입니다.
 - **정차 금지 구간은 공공데이터로 판단합니다.** 버스정류장 둘레와 지정 주정차 금지구역을 서버가 공공데이터로 만들어 내려 주고, 도착 예정 시각 기준의 판단은 앱이 합니다.
 - **탑승은 도어 센서로 판정합니다.** Vehicle SDK로 앞 오른쪽 문이 열렸다 닫히는 것을 봅니다. 도어 정보를 쓸 수 없으면 화면 버튼이나 Gleo에게 "탑승 완료"라고 말해서 알립니다.
 - **픽업까지는 Way 화면이 앞에 있습니다.** Pleos 내비는 경로를 걸면(requestRoute) 화면 앞으로 나와 다른 앱을 가립니다. 그래서 픽업 구간에는 경로를 걸지 않고, 화면 없는 길 계산(requestTrip)과 차 위치만 묻습니다. 탑승 뒤 5초가 지나거나 운전자가 버튼을 누르면 그때 목적지를 내비에 넘기고 내비가 앞으로 나옵니다. 픽업 구간에는 Pleos 내비의 회전 안내가 없습니다. TMAP 키를 넣은 빌드는 TMAP 경로의 안내점으로 Way 화면에 회전 안내 카드를 띄웁니다.
@@ -175,7 +175,8 @@ presentation ─▶ domain ◀─ data ◀─ data:device
 | `:data:phone` | Android. Pleos 없는 휴대폰용 구현. 휴대폰 위치로 픽업을 따라가는 `PhoneNavigator`(길 안내는 운전자가 고른 내비 앱에 넘김), 버튼으로만 받는 탑승 `ManualBoardingSensor`, 문구를 채운 문자 앱을 여는 `PhoneMessenger`, TMAP, 서버, 직선 어림 순서로 남은 시간을 묻는 `TmapRouteEstimator`, 내 차 정보 |
 | `:data:tmap` | 순수 Kotlin. TMAP REST 클라이언트 `TmapClient`(자동차·보행자 경로, POI 검색, 역지오코딩), 기기 하루 몫과 메모리 캐시, TMAP을 먼저 보고 앱 안 색인으로 넘어가는 `TmapPlaceRepository`, Pleos 내비를 감싸 경로선과 남은 시간, 회전 안내를 TMAP으로 바꾸는 `TmapRouteNavigator`와 다음 안내점을 찾는 `TurnGuide` |
 | `:presentation:component` | 테마, 공용 컴포넌트, `BaseViewModel<UiState, UiEvent>` |
-| `:presentation:map` | MapLibre 오프라인 지도(`WayMap`)와 마커, 지도 출처 표시 |
+| `:presentation:map` | 지도(`WayMap`)와 마커, 지도 출처 표시. 기본 엔진은 MapLibre 오프라인 지도이고, 앱이 준 엔진(`LocalWayMapEngine`)이 실패하면 그쪽으로 돌아갑니다 |
+| `:presentation:map-tmap` | TMAP 지도 SDK로 `WayMap`을 그리는 엔진. `third_party/tmap`에 SDK가 있을 때만 빌드에 들어갑니다 |
 | `:presentation:home` · `:plan` · `:drive` | 화면별 `ViewModel`·`Route`·`Screen`. 홈(D-01), 출발 전(D-02~D-05), 주행·대기·탑승(D-06~D-11) |
 | `:presentation` | 화면 이동(Navigation3) |
 | `:app` | `Application`, `MainActivity`, Hilt 모듈(`di`), 포그라운드 서비스와 음성 안내, Gleo |
@@ -279,7 +280,7 @@ GitHub Actions 워크플로는 `.github/workflows/android.yml`입니다. `develo
 
 ### TMAP
 
-TMAP 키가 없어도 모든 기능이 지금처럼 돌아갑니다. 키를 넣으면 두 앱이 장소 검색, 주소, 차 경로를 TMAP에서 먼저 받습니다. TMAP이 답하지 못하면 원래 쓰던 방법으로 넘어갑니다. 지도 그림은 그대로 앱 안 오프라인 지도(MapLibre)이고, TMAP 데이터는 그 위에 그립니다. TMAP 지도 SDK는 아직 넣지 않았습니다.
+TMAP 키가 없어도 모든 기능이 지금처럼 돌아갑니다. 키를 넣으면 두 앱이 장소 검색, 주소, 차 경로를 TMAP에서 먼저 받습니다. TMAP이 답하지 못하면 원래 쓰던 방법으로 넘어갑니다. 지도 그림은 앱 안 오프라인 지도(MapLibre)이고, TMAP 데이터는 그 위에 그립니다. TMAP 지도 SDK를 넣어 빌드하면 Pleos 앱의 지도 그림도 TMAP 지도로 바뀝니다(아래 [TMAP 지도 SDK](#tmap-지도-sdk)).
 
 | 하는 일 | 키가 있을 때 | TMAP이 답하지 못할 때 |
 |---|---|---|
@@ -301,11 +302,50 @@ TMAP 키가 없어도 모든 기능이 지금처럼 돌아갑니다. 키를 넣�
   - 지난 픽업 기록(`pickup_history.json`, 두 앱): 핀 자리 설명은 TMAP 주소를 빼고 앱 안 색인 문구만 남깁니다. TMAP 검색으로 고른 장소(이름, 주소, 좌표)는 픽업을 마친 지 24시간이 지나면 기록을 읽을 때 지웁니다. 운전자가 맞춘 핀 좌표와 동승자는 남습니다.
   - Android Auto의 준비한 픽업(`prepared_pickup.json`): TMAP 검색으로 고른 장소는 저장한 지 24시간이 지나면 앱을 켤 때 지웁니다. 픽업 장소가 TMAP 장소면 준비한 픽업을 지우고, 목적지만 TMAP 장소면 목적지만 뺍니다. 앱이 켜진 채 24시간을 넘기면 다시 켤 때까지 남습니다.
   - Way 서버: 픽업을 만들 때 장소 이름(`placeName`)과 핀 자리 설명(`pickupTitle`, `pickupDetail`)을 보냅니다. 동승자 화면에 운전자와 같은 글자를 보여 주려고 TMAP 이름과 주소를 그대로 보냅니다. 이 저장소에서 빼기 전의 서버는 픽업을 메모리에만 두고, 새 픽업을 만들 때 12시간 지난 픽업을 지웠습니다. 옮긴 서버도 24시간 안에 지우는지 확인해야 합니다.
-- **출처를 적습니다.** 화면에 TMAP 데이터가 보이면 지도 오른쪽 아래 지도 출처 옆에 TMAP 출처를 붙입니다. TMAP 경로선이나 그 경로로 셈한 길이 있으면 "경로 TMAP", TMAP 검색으로 고른 장소나 TMAP 주소로 지은 핀 자리 이름이 있으면 "장소 TMAP", 둘 다 있으면 "경로·장소 TMAP"입니다. 장소 검색, 핀 맞추기, 목적지, 출발 확인, 주행 화면이 보이는 데이터에 맞춰 고릅니다. TMAP 데이터가 없으면 지도 출처만 남습니다.
+- **출처를 적습니다.** 화면에 TMAP 데이터가 보이면 지도 오른쪽 아래 지도 출처 옆에 TMAP 출처를 붙입니다. TMAP 경로선이나 그 경로로 셈한 길이 있으면 "경로 TMAP", TMAP 검색으로 고른 장소나 TMAP 주소로 지은 핀 자리 이름이 있으면 "장소 TMAP", 둘 다 있으면 "경로·장소 TMAP"입니다. 장소 검색, 핀 맞추기, 목적지, 출발 확인, 주행 화면이 보이는 데이터에 맞춰 고릅니다. TMAP 데이터가 없으면 지도 출처만 남습니다. TMAP 지도로 그릴 때는 OpenStreetMap 출처를 빼고, SDK가 오른쪽 아래에 그리는 TMAP 로고 위에 TMAP 데이터 출처만 붙입니다.
 - **Android 휴대폰 화면:** 준비한 픽업과 진행 중인 픽업에 "TMAP으로 안내" 버튼이 있습니다. TMAP이 깔려 있으면 길안내 링크를 열고, 링크를 받는 앱이 없으면 TMAP만 열어 목적지를 직접 고르게 합니다. TMAP이 없으면 Play 스토어의 TMAP을 엽니다. 앱 키를 넣으면 공식 링크를 열고, 이 링크는 브라우저를 거쳐 TMAP으로 넘어갑니다. 그래서 키가 틀렸거나 상품을 사지 않았으면 브라우저에 403 오류가 남습니다. 차 화면에서는 TMAP을 직접 고를 수 없습니다. Android Auto는 `ACTION_NAVIGATE`를 운전자가 차에서 마지막에 쓴 내비 앱에 넘기므로, 차 화면에서 TMAP을 한 번 열어 두면 TMAP이 받습니다.
 - **링크 두 가지:** 공식 링크 `https://apis.openapi.sk.com/tmap/app/routes`는 앱 키가 필요하고 브라우저를 거쳐 열립니다. 키가 없으면 `tmap://?rGoName=…&rGoX=<경도>&rGoY=<위도>`를 씁니다. 이 스킴은 공식 문서에 없고 블로그와 커뮤니티에 나오는 방식입니다. 주소는 `:data`의 `TmapLinks`가 만들고, iPhone 앱과 같은 글자를 만들도록 같은 예시로 시험합니다.
 
 앱 키는 `local.properties`의 `tmap.appKey`에 넣습니다. `-Ptmap.appKey=…`나 환경 변수 `TMAP_APP_KEY`로도 줄 수 있고, 여럿 있으면 `-P`, 환경 변수, `local.properties` 순서로 씁니다. Pleos 앱과 Android Auto 앱이 같은 키를 `BuildConfig.TMAP_APP_KEY`로 받습니다. 키는 커밋하지 않습니다.
+
+#### TMAP 지도 SDK
+
+Pleos 앱(`:app`)의 지도 화면 여섯 개(홈, 장소 검색, 핀 맞추기, 출발 확인, 목적지, 주행)는 모두 `WayMap`으로 그립니다. TMAP 지도 SDK(TMap Vector Map SDK)를 넣고 앱 키를 주면 `WayMap`이 같은 내용(경로선과 남은 길, 정차 금지 구간, 핀, 카메라 이동, 핀 맞추기의 멈춘 가운데 읽기, 출처)을 TMAP 지도로 그립니다. Android Auto 앱은 지도가 없어서 바뀌지 않습니다.
+
+SDK 파일은 저장소에 올리지 않습니다. 내려받은 zip에서 배포 조건을 찾지 못했기 때문입니다. 그래서 각자 받아서 넣습니다.
+
+1. TMAP API 사이트(https://tmapapi.tmapmobility.com)의 Android Vector Map SDK에서 SDK zip을 내려받습니다. zip 안의 `lib/tmap-sdk-<판>.aar`와 `lib/vsm-tmap-sdk-<판>.aar`를 씁니다. 지금 코드는 3.8로 맞췄습니다.
+2. 설치 스크립트로 aar 두 개만 `third_party/tmap/`에 옮깁니다. 스크립트는 zip을 풀지 않고 이름이 맞는 aar 두 개만 읽어서 `tmap-sdk.aar`, `vsm-tmap-sdk.aar`로 씁니다. 받은 zip의 sha256은 `third_party/tmap/SDK_VERSION`에 남깁니다. 이 폴더는 `.gitignore`에 있습니다.
+
+   ```bash
+   tools/tmap/install_map_sdk.sh ~/Downloads/sdk.zip
+   ```
+
+3. 평소처럼 빌드합니다. `settings.gradle.kts`가 aar 두 개를 보면 `:presentation:map-tmap`을 넣고 `:app`이 그 모듈에 기댑니다. SDK가 쓰는 FlatBuffers(`flatbuffers-java` 24.3.25)는 처음 한 번 Maven Central에서 받습니다.
+
+   ```bash
+   ./gradlew :presentation:map-tmap:assembleDebug :app:assembleDebug
+   ```
+
+SDK를 넣었어도 빼고 빌드하려면 `way.tmapMapSdk=false`를 줍니다. `-Pway.tmapMapSdk=false`, 환경 변수 `WAY_TMAP_MAP_SDK=false`, `local.properties`의 `way.tmapMapSdk=false` 순서로 봅니다. SDK가 없는 빌드(CI, SDK를 받지 않은 사람)는 `:presentation:map-tmap`을 아예 모르고, APK에 `libvsmsdk_jni.so`가 들어가지 않으며, 지금처럼 앱 안 지도만 그립니다.
+
+어느 지도를 그리는지는 이렇게 정합니다. 앱을 켤 때 고른 것은 `adb logcat -s WayMap`에 `지도 엔진: TMAP (…)`처럼 남습니다.
+
+| 경우 | 그리는 지도 |
+|---|---|
+| SDK를 넣지 않았거나 `way.tmapMapSdk=false` | 앱 안 지도 |
+| SDK는 있고 앱 키가 비어 있음 | 앱 안 지도 |
+| SDK와 앱 키가 있음 | TMAP 지도 |
+| TMAP 지도가 키 인증에 실패함 | 그 화면부터 앱 안 지도 |
+| TMAP 지도가 8초 안에 준비되지 않음(연결 실패 포함) | 그 화면부터 앱 안 지도 |
+| TMAP 지도 뷰를 만들다 오류가 남(네이티브 라이브러리 등) | 그 화면부터 앱 안 지도 |
+
+실행 중 실패는 앱을 다시 켤 때까지 기억합니다. 그래서 뒤의 화면은 TMAP 지도를 다시 만들지 않고 바로 앱 안 지도를 그립니다. SDK는 연결에 실패하면 아무것도 알리지 않아서 8초를 기다려 실패로 봅니다.
+
+- **몫:** 무료 요금제의 지도 보기는 하루 100,000번입니다. TMAP 지도는 지도 화면에 들어갈 때마다 지도 뷰를 새로 만들고, 그때마다 SDK가 앱 키 인증을 한 번 합니다. 지도 보기를 이 단위로 세는지 타일 단위로 세는지는 SK open API에서 확인해야 합니다. 몫을 넘겨 인증이 실패하면 위 표처럼 앱 안 지도로 돌아갑니다.
+- **바깥 연결:** SDK의 인증 주소(`apis.openapi.sk.com`)와 지도 설정, 타일 주소는 SDK 안에 박혀 있어서 `tmap.baseUrl`(흉내 서버)을 따르지 않습니다. 디버그 빌드에 아무 키나 넣어도 SDK를 넣은 빌드는 TMAP 인증 서버에 한 번 묻고, 실패하면 앱 안 지도로 돌아갑니다.
+- **앱 안 지도와 다른 점:** TMAP 지도는 정수 레벨만 받아서 같은 화면이 앱 안 지도보다 많아야 약 1.4배 크거나 작게 보입니다. 카메라 여백(주행 화면의 왼쪽 판)은 지도 가운데를 옮겨서 맞춥니다. 정차 금지 띠는 굵기를 미터로 줄 수 없어 길 둘레의 면으로 그립니다. 회전과 기울이기는 끕니다.
+- **확인한 것:** 실제 키가 없어서 TMAP 지도 그림은 아직 보지 못했습니다. 가짜 키로 만든 빌드를 네트워크를 끈 휴대폰 에뮬레이터에서 켜서, 홈 지도가 8초 뒤 앱 안 지도로 돌아가고 다시 들어온 화면이 TMAP 지도를 만들지 않는 것만 봤습니다. 키 인증 실패는 단위 시험으로만 확인했습니다. 키를 받으면 Pleos 에뮬레이터에서 여섯 화면의 축척, 선 굵기, 핀 자리, 로고 위치를 앱 안 지도와 견줘 봐야 합니다.
 
 #### 키 없이 화면 확인
 
@@ -358,6 +398,8 @@ TMAP 키가 없어도 모든 기능이 지금처럼 돌아갑니다. 키를 넣�
 ./gradlew :domain:test :data:test :data:tmap:test :data:phone:testDebugUnitTest :presentation:map:testDebugUnitTest :presentation:drive:testDebugUnitTest :app:testDebugUnitTest :auto:testDebugUnitTest
 ```
 
+TMAP 지도 SDK를 넣었으면 `:presentation:map-tmap:testDebugUnitTest`로 TMAP 지도의 레벨, 카메라 여백, 정차 금지 띠 계산을 시험합니다. 엔진 고르기와 실패를 기억하는 시험은 SDK 없이도 `:presentation:map`에서 돕니다.
+
 `:data:phone`과 `:auto` 시험은 Robolectric(Android 15, SDK 35)으로 JVM에서 돌고, 차 화면은 Car App Library `app-testing`으로 시험합니다. 시험용 호스트는 한 작업에 템플릿 5개라는 한도를 세지 않아서, `:auto` 시험의 `HostQuota`가 실제 호스트처럼 세어 홈부터 탑승·취소까지 5개를 넘지 않는지 봅니다.
 
 ## 데이터와 라이선스
@@ -368,4 +410,4 @@ TMAP 키가 없어도 모든 기능이 지금처럼 돌아갑니다. 키를 넣�
 - 정차 금지 구간(서버가 내려 줌): 국토교통부 전국 버스정류장 위치정보(공공데이터포털 15067528), 전국주정차금지(지정)구역표준데이터(공공데이터포털 15034542)와 그 도로의 OpenStreetMap 선
 - 차 길과 걷는 길(서버가 내려 줌): FOSSGIS 공개 OSRM(`routing.openstreetmap.de`, OpenStreetMap)
 - 글꼴: Pretendard (SIL Open Font License, `app/src/main/assets/licenses/Pretendard-OFL.txt`)
-- 지도 그리기: MapLibre Native Android
+- 지도 그리기: MapLibre Native Android. TMAP 지도 SDK를 넣은 빌드는 TMAP 지도(SK open API, TMap Vector Map SDK)로 그리고, SDK가 그리는 TMAP 로고를 지도 출처로 둡니다. SDK 파일은 저장소에 넣지 않습니다.
