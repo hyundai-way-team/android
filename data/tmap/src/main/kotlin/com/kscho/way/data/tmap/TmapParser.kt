@@ -94,6 +94,7 @@ internal object TmapParser {
       roadName = info.text("roadName"),
       buildingNumber = info.text("buildingIndex"),
       buildingName = info.text("buildingName"),
+      mappingDistance = info.number("mappingDistance"),
     )
   }
 

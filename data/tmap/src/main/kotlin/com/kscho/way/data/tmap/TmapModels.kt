@@ -24,7 +24,11 @@ data class TmapPoi(val id: String, val name: String, val address: String, val ro
     get() = front ?: center
 }
 
-/** 역지오코딩(addressType=A10) 답. 빈 칸은 null 이다. */
+/**
+ * 역지오코딩(addressType=A10) 답. 빈 칸은 null 이다.
+ * [mappingDistance] 는 도로명 주소가 그 점에서 떨어진 거리(m)다. 점에 도로명 주소가 없으면 TMAP 이 1km 안에서 가까운 도로명 주소를 찾아 주고
+ * 그 거리를 적는다(newAddressExtend 기본값 Y). 그때 도로명, 건물 번호, 건물 이름, [full] 의 마지막 도로명 주소는 그 먼 건물의 것이다.
+ */
 data class TmapAddress(
   val full: String,
   val city: String?,
@@ -36,6 +40,7 @@ data class TmapAddress(
   val roadName: String?,
   val buildingNumber: String?,
   val buildingName: String?,
+  val mappingDistance: Double? = null,
 ) {
   /** "마포구 신촌로 지하 90". 도로명이 없으면 null. */
   val roadAddress: String?

@@ -9,6 +9,7 @@ object TmapFixtures {
       "pedestrian-route.json",
       "pois-sinchon.json",
       "reverse-sinchon.json",
+      "reverse-extended.json",
       "error-400-1009.json",
       "error-400-2902.json",
       "error-401-unauthorized.json",

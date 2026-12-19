@@ -14,6 +14,7 @@
 | `pedestrian-route.json` | 보행자 경로 | doc-derived. 신촌역에서 연세대 정문까지 |
 | `pois-sinchon.json` | POI 통합 검색 `신촌역` | doc-derived. 좌표를 문자열로 주는 모양 |
 | `reverse-sinchon.json` | 역지오코딩 `addressType=A10` | doc-derived |
+| `reverse-extended.json` | 역지오코딩 `addressType=A10`, 점에 도로명 주소가 없어 TMAP이 1km 안의 도로명 주소를 찾아 준 경우(`newAddressExtend` 기본값 Y) | doc-derived. iOS와 같은 파일. `mappingDistance`가 412m이고 이름과 번지는 지어낸 값 |
 | `error-400-2902.json` | 경로 400, 서비스 지역 아님 | doc-derived. 서버에서 옮김. 오류 표의 2902 를 같은 오류 모양에 넣은 것 |
 | `error-400-1009.json` | 경로 400, 좌표 범위 오류 | doc-derived. 오류 표의 1009 |
 | `error-401-unauthorized.json` | 키 없이 부름 | doc-derived. 게이트웨이 오류 표 |

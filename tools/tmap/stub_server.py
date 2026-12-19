@@ -19,6 +19,8 @@ android 와 ios 저장소에 같은 파일을 둔다.
                                               전국(부산, 대구 등에 흩어 둔 POI). R 인데 중심이나 반경이 없으면 400(9401).
                                               검색어에 '신촌'이 있으면 본보기(pois-sinchon.json)를 반경으로 거른다.
   GET  /tmap/geo/reversegeocoding             본보기(reverse-sinchon.json) 모양의 주소. 신촌역 둘레가 아니면 '스텁로' 주소를 만든다.
+                                              만든 주소 네 칸 중 한 칸은 점에 도로명 주소가 없어 TMAP 이 1km 안에서 찾아 준 것처럼
+                                              mappingDistance 가 150m 넘는 도로명 주소를 준다. 나머지는 20m 안이다.
 
 appKey 헤더가 없으면 TMAP 과 같은 401 을, --key 를 줬는데 다르면 403 을 준다. --quota N 이면 N 번 답한 뒤 429 QUOTA_EXCEEDED 를 준다.
 검색어에 '없는'이 있거나 주소 좌표가 한국 밖이면 204(답 없음), 경로 좌표가 한국 밖이면 400(1009)을 준다.
@@ -437,6 +439,8 @@ class Handler(BaseHTTPRequestHandler):
         info = body["addressInfo"]
         building = 1 + int(abs(lat * 1e4) * 7 + abs(lon * 1e4) * 3) % 199
         bunji = f"{1 + int(abs(lat * 1e4)) % 300}-{1 + int(abs(lon * 1e4)) % 20}"
+        far = (int(abs(lat * 1e4)) + int(abs(lon * 1e4))) % 4 == 0
+        mapping_distance = 150 + building * 7 % 600 if far else building % 20
         info.update(
             {
                 "fullAddress": f"서울특별시 중구 스텁동,서울특별시 중구 스텁동 {bunji},서울특별시 중구 스텁로 {building}",
@@ -453,9 +457,10 @@ class Handler(BaseHTTPRequestHandler):
                 "roadName": "스텁로",
                 "buildingIndex": str(building),
                 "buildingName": "" if building % 3 else f"스텁빌딩 {building}",
+                "mappingDistance": f"{mapping_distance:.1f}",
             }
         )
-        return 200, body, f"(스텁로 {building})"
+        return 200, body, f"(스텁로 {building}" + (f", 도로명 주소 {mapping_distance}m 밖)" if far else ")")
 
     def reply(self, status, body):
         self.send_response(status)

@@ -234,6 +234,15 @@ class TmapParserTest {
   }
 
   @Test
+  fun address_readsHowFarTheRoadAddressIs() {
+    assertEquals(0.0, TmapParser.address(TmapFixtures.read("reverse-sinchon.json"))!!.mappingDistance)
+    val far = TmapParser.address(TmapFixtures.read("reverse-extended.json"))!!
+    assertEquals(412.0, far.mappingDistance)
+    assertEquals("마포구 망원동 205-1", far.lotAddress)
+    assertNull(TmapParser.address("""{"addressInfo":{"fullAddress":"서울특별시 마포구","mappingDistance":""}}""")!!.mappingDistance)
+  }
+
+  @Test
   fun address_withoutARoad_hasOnlyTheLotLine() {
     val address = TmapParser.address("""{"addressInfo":{"fullAddress":"경기도 성남시 수정구 시흥동 293","gu_gun":"성남시 수정구","legalDong":"시흥동","bunji":"293","roadName":"","buildingName":""}}""")!!
     assertNull(address.roadAddress)

@@ -2,6 +2,8 @@ package com.kscho.way.data.tmap.place
 
 import com.kscho.way.data.tmap.TmapAddress
 import com.kscho.way.data.tmap.TmapFailure
+import com.kscho.way.data.tmap.TmapFixtures
+import com.kscho.way.data.tmap.TmapParser
 import com.kscho.way.data.tmap.TmapPlaces
 import com.kscho.way.data.tmap.TmapPoi
 import com.kscho.way.data.tmap.TmapResult
@@ -196,6 +198,35 @@ class TmapPlaceRepositoryTest {
     tmap.address = TmapResult.Found(sinchonAddress.copy(buildingName = null, roadName = null, buildingNumber = null))
     assertEquals(LocationDescription("노고산동 57-1", "마포구 노고산동 57-1", withoutTmap = unnamed), repo.describe(LatLng(37.1, 127.0)))
     assertEquals(unnamed, repo.describe(LatLng(37.1, 127.0)).durable)
+  }
+
+  @Test
+  fun describe_aRoadAddressFoundFarAway_isNotUsed_theLotIs() = runTest {
+    tmap.address = TmapResult.Found(TmapParser.address(TmapFixtures.read("reverse-extended.json"))!!)
+
+    // 412m 떨어진 한강빌딩·마포나루길로 부르면 동승자가 엉뚱한 곳으로 간다
+    assertEquals(LocationDescription("스타벅스 연세대점 앞", "마포구 망원동 205-1", withoutTmap = offline.description), repo.describe(HERE))
+    val unnamed = LocationDescription(LocationDescription.UNNAMED_TITLE, "큰길에서 떨어진 곳 · 골목 안일 수 있어요")
+    offline.description = unnamed
+    assertEquals(LocationDescription("망원동 205-1", "마포구 망원동 205-1", withoutTmap = unnamed), repo.describe(LatLng(37.0, 127.0)))
+  }
+
+  @Test
+  fun describe_wording_dependsOnHowFarTheRoadAddressIs() = runTest {
+    val unnamed = LocationDescription(LocationDescription.UNNAMED_TITLE, "큰길에서 떨어진 곳 · 골목 안일 수 있어요")
+    offline.description = unnamed
+    val near = LocationDescription("신촌역(2호선) 앞", "마포구 신촌로 지하 90", withoutTmap = unnamed)
+    val far = LocationDescription("노고산동 57-1", "마포구 노고산동 57-1", withoutTmap = unnamed)
+    assertEquals(30.0, TmapPlaceRepository.NEARBY_ADDRESS_METERS, 0.0)
+    for ((distance, expected) in listOf(null to near, 12.5 to near, 30.0 to near, 30.1 to far, 412.0 to far)) {
+      tmap.address = TmapResult.Found(sinchonAddress.copy(mappingDistance = distance))
+      assertEquals("$distance", expected, repo.describe(HERE))
+    }
+    // 지번도 없으면 TMAP 에서 쓸 것이 없어 앱 안 색인 문구 그대로다
+    tmap.address = TmapResult.Found(sinchonAddress.copy(legalDong = null, bunji = null, mappingDistance = 412.0))
+    val described = repo.describe(HERE)
+    assertEquals(unnamed, described)
+    assertFalse(described.fromTmap)
   }
 
   @Test

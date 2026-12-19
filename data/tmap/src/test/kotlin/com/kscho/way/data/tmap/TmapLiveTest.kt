@@ -1,11 +1,15 @@
 package com.kscho.way.data.tmap
 
+import com.kscho.way.data.tmap.place.TmapPlaceRepository
 import com.kscho.way.data.tmap.route.TmapRouteNavigator
 import com.kscho.way.domain.gateway.Navigator
 import com.kscho.way.domain.model.geo.Geo
 import com.kscho.way.domain.model.geo.LatLng
+import com.kscho.way.domain.model.place.LocationDescription
+import com.kscho.way.domain.model.place.Place
 import com.kscho.way.domain.model.route.NavEvent
 import com.kscho.way.domain.model.route.RoutePreview
+import com.kscho.way.domain.repository.place.PlaceRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -143,6 +147,37 @@ class TmapLiveTest {
     println("[TMAP] 주소 → ${result.summary()}")
     val address = (result as TmapResult.Found).value
     assertTrue(address.roadAddress != null || address.lotAddress != null)
+  }
+
+  /** 흉내 서버는 만든 주소 네 칸 중 한 칸에 150m 넘게 떨어진 도로명 주소를 준다. 실제 TMAP 에는 묻지 않는다(주소 24번). */
+  @Test
+  fun stubOnly_farRoadAddresses_nameThePickupByTheLot() = runBlocking {
+    assumeTrue("TMAP_BASE_URL 로 흉내 서버를 줄 때만 돌아요", baseUrl.isNotBlank() && !baseUrl.contains("openapi.sk.com"))
+    val unnamed = LocationDescription(LocationDescription.UNNAMED_TITLE, "")
+    val offline =
+      object : PlaceRepository {
+        override suspend fun search(query: String): List<Place> = emptyList()
+
+        override suspend fun describe(location: LatLng): LocationDescription = unnamed
+      }
+    val tmap = client()
+    val places = TmapPlaceRepository(tmap, origin = { null }, fallback = offline)
+    var near = 0
+    var far = 0
+    for (step in 0 until 24) {
+      val at = LatLng(37.5700 + step * 0.0003, 126.9800)
+      val address = (tmap.reverseGeocode(at) as TmapResult.Found).value
+      val title = places.describe(at).title
+      if (address.mappingDistance!! > TmapPlaceRepository.NEARBY_ADDRESS_METERS) {
+        far++
+        assertEquals("${address.legalDong} ${address.bunji}", title)
+      } else {
+        near++
+        assertTrue(title, title.startsWith("스텁빌딩") || title.startsWith("스텁로"))
+      }
+    }
+    println("[TMAP] 주소 24곳 → 가까운 도로명 $near, 먼 도로명 $far")
+    assertTrue(near > 0 && far > 0)
   }
 
   private fun TmapResult<*>.summary(): String =

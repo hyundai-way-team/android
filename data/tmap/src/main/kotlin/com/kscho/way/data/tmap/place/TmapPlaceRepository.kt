@@ -22,6 +22,7 @@ import kotlinx.coroutines.coroutineScope
  * - 설명: 제목은 오프라인 문구("<장소> 앞", "<도로> 근처")를 그대로 두고, 둘째 줄을 TMAP 역지오코딩 주소로 바꾼다.
  *   오프라인 색인이 둘레에서 아무것도 찾지 못했을 때([LocationDescription.UNNAMED_TITLE])만 제목도 TMAP 주소로 바꾼다.
  *   TMAP 주소를 섞은 설명에는 오프라인 문구를 [LocationDescription.withoutTmap] 으로 같이 둔다. 지난 픽업 기록에는 그 문구만 남는다.
+ *   TMAP 이 [NEARBY_ADDRESS_METERS] 넘게 떨어진 도로명 주소를 주면(점에 도로명 주소가 없을 때) 그 건물과 도로는 쓰지 않고 지번으로만 부른다.
  */
 class TmapPlaceRepository(
   private val client: TmapPlaces,
@@ -43,7 +44,7 @@ class TmapPlaceRepository(
   override suspend fun describe(location: LatLng): LocationDescription = coroutineScope {
     val tmap = async { attempt { client.reverseGeocode(location) }.getOrNull()?.valueOrNull() }
     val offline = attempt { fallback.describe(location) }
-    val address = tmap.await() ?: return@coroutineScope offline.getOrThrow()
+    val address = tmap.await()?.withoutFarRoad() ?: return@coroutineScope offline.getOrThrow()
     val known = offline.getOrNull()
     val withoutTmap = known ?: LocationDescription(LocationDescription.UNNAMED_TITLE, "")
     val mixed =
@@ -61,6 +62,13 @@ class TmapPlaceRepository(
     val at = poi.location ?: return null
     return Place(id = "$ID_PREFIX${poi.id}", name = poi.name, address = poi.address.ifBlank { poi.roadAddress.orEmpty() }, location = at)
   }
+
+  /**
+   * 도로명 주소가 점에서 [NEARBY_ADDRESS_METERS] 넘게 떨어졌으면 도로명, 건물 번호, 건물 이름과 [TmapAddress.full] 을 비운다.
+   * 그 먼 건물 이름으로 부르면 동승자가 엉뚱한 곳으로 간다. 남는 것은 그 점의 지번 주소다.
+   */
+  private fun TmapAddress.withoutFarRoad(): TmapAddress =
+    if ((mappingDistance ?: 0.0) <= NEARBY_ADDRESS_METERS) this else copy(full = "", roadName = null, buildingNumber = null, buildingName = null)
 
   /** "<건물> 앞", 없으면 "<도로> <건물번호>", 그것도 없으면 "<법정동> <지번>". */
   private fun titleOf(address: TmapAddress): String? {
@@ -90,6 +98,9 @@ class TmapPlaceRepository(
     const val MIN_QUERY_LENGTH = 2
     const val RESULT_COUNT = 8
     const val ID_PREFIX = Place.TMAP_ID_PREFIX
+
+    /** 역지오코딩의 도로명 주소를 핀 자리 이름에 쓰는 가장 먼 거리(mappingDistance, m). */
+    const val NEARBY_ADDRESS_METERS = 30.0
 
     /** [client] 가 없으면(키가 비었으면) [fallback] 을 그대로 돌려준다. */
     fun wrap(fallback: PlaceRepository, client: TmapPlaces?, origin: suspend () -> LatLng?): PlaceRepository =
