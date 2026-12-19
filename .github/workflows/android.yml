@@ -6,14 +6,12 @@ on:
   pull_request:
     branches: [develop, main]
     paths-ignore: &ignored
-      - 'ios/**'
       - 'docs/**'
       - 'tools/**'
       - 'apk/**'
       - '**/*.md'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/PULL_REQUEST_TEMPLATE.md'
-      - '.github/workflows/ios.yml'
   push:
     branches: [develop, main]
     paths-ignore: *ignored
