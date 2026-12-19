@@ -5,6 +5,11 @@ import com.kscho.way.data.fake.FakeWayApi
 import com.kscho.way.server.apple.AppleAppSite
 import com.kscho.way.server.kakao.KakaoLocal
 import com.kscho.way.server.pickup.PickupHub
+import com.kscho.way.server.push.ApnsConfig
+import com.kscho.way.server.push.ApnsEnvironment
+import com.kscho.way.server.push.ApnsSender
+import com.kscho.way.server.push.ApnsService
+import com.kscho.way.server.push.PassengerPushes
 import com.kscho.way.server.push.PushEndpoints
 import com.kscho.way.server.push.VapidConfig
 import com.kscho.way.server.push.WebPushSender
@@ -52,6 +57,8 @@ import kotlinx.coroutines.SupervisorJob
  *   없으면 공개 OSRM, 그것도 안 되면 직선 어림. 키는 실행 설정에만 둔다.
  * - 동승자 '도착 알림 받기'(웹 푸시): WAY_VAPID_PUBLIC_KEY · WAY_VAPID_PRIVATE_KEY · WAY_VAPID_SUBJECT. 키 쌍은 `server vapid-keys` 로 만든다
  *   (`./gradlew :server:run --args=vapid-keys`). 없으면 웹이 버튼을 숨긴다.
+ * - iPhone 동승자 App Clip 알림(APNs): WAY_APNS_TEAM_ID · WAY_APNS_KEY_ID · WAY_APNS_PRIVATE_KEY(.p8 내용), WAY_APNS_TOPIC(기본 App Clip 번들 ID).
+ *   없으면 App Clip 은 화면이 앞에 있을 때만 알림을 띄운다.
  * - iPhone 동승자 App Clip·앱: WAY_APPLE_APPCLIP_IDS · WAY_APPLE_APP_IDS(/.well-known/apple-app-site-association),
  *   WAY_APPLE_APP_STORE_ID · WAY_APPLE_APPCLIP_BUNDLE_ID(동승자 페이지 Smart App Banner·미리보기 그림). 없으면 끈다.
  */
@@ -97,6 +104,18 @@ fun main(args: Array<String>) {
       }
       .onFailure { println("[웹 푸시] 끔 — ${it.message}") }
       .getOrNull()
+  // APNs 키도 환경 변수로만 받고 로그에는 켜졌는지만 남긴다
+  val apns =
+    runCatching {
+        ApnsConfig.from(
+          setting("way.apnsTeamId", "WAY_APNS_TEAM_ID"),
+          setting("way.apnsKeyId", "WAY_APNS_KEY_ID"),
+          setting("way.apnsPrivateKey", "WAY_APNS_PRIVATE_KEY"),
+          setting("way.apnsTopic", "WAY_APNS_TOPIC"),
+        )
+      }
+      .onFailure { println("[APNs] 끔 — ${it.message}") }
+      .getOrNull()
   val apple =
     AppleAppSite.from(
       setting("way.appleAppClipIds", "WAY_APPLE_APPCLIP_IDS"),
@@ -121,6 +140,7 @@ fun main(args: Array<String>) {
       designated = designated,
       tmapRoute = tmap?.let { it::route },
       vapid = vapid,
+      apns = apns,
       apple = apple,
     )
   println(
@@ -137,6 +157,7 @@ fun main(args: Array<String>) {
     |  · 차 도착 시간  ${tmap?.let { "TMAP 자동차 경로(하루 ${tmapLimit}건까지) → OSRM → 직선 어림" } ?: "TMAP 끔 — TMAP_APP_KEY 로 켠다(OSRM → 직선 어림)"}
     |  · 맥에서 열기   ${opener?.let { "출발 문자 링크를 이 맥 브라우저로 (시연용)" } ?: "끔 — WAY_DEV_OPEN=1 로 켠다"}
     |  · 도착 알림     ${if (vapid != null) "웹 푸시 켬(곧 도착·도착·도착 시간 변경)" else "끔 — WAY_VAPID_* 로 켠다(server vapid-keys)"}
+    |  · iPhone 알림   ${apns?.let { "APNs 켬(${it.topic}) — App Clip 이 뒤에 있어도 곧 도착·도착·도착 시간 변경" } ?: "끔 — WAY_APNS_* 로 켠다(App Clip 은 앞에 있을 때만)"}
     |  · App Clip      ${if (apple.hasAssociation) "apple-app-site-association 켬(App Clip ${apple.appClipIds.size} · 앱 ${apple.appIds.size})" else "끔 — WAY_APPLE_APPCLIP_IDS·WAY_APPLE_APP_IDS 로 켠다"}${apple.bannerMeta()?.let { " · Smart App Banner 켬" } ?: ""}
     |
     """
@@ -195,6 +216,10 @@ fun createDeps(
   vapid: VapidConfig? = null,
   /** 웹 푸시를 보낼 수 있는 푸시 서비스 주소(SSRF 막기). 시험만 이 컴퓨터 주소를 연다 */
   pushEndpoints: PushEndpoints = PushEndpoints(),
+  /** App Clip APNs 서버 키. 없으면 끈다 */
+  apns: ApnsConfig? = null,
+  /** APNs 주소. 시험만 이 컴퓨터 안의 가짜 APNs 로 바꾼다 */
+  apnsOrigin: (ApnsEnvironment) -> String = ApnsEnvironment::origin,
   /** App Clip·유니버설 링크 연결과 Smart App Banner */
   apple: AppleAppSite = AppleAppSite(),
 ): ServerDeps {
@@ -205,7 +230,8 @@ fun createDeps(
       opener?.onText(it)
     })
   val push = vapid?.let { WebPushService(it, pushEndpoints, WebPushSender(it, pushEndpoints, clock = clock, log = { m -> log("[웹 푸시] $m") }), scope) }
-  val hub = PickupHub(clock, outbox, publicUrl, walkRoute = walkRoute, carRoute = carRoute, scope = scope, push = push)
+  val apnsService = apns?.let { ApnsService(it, ApnsSender(it, origin = apnsOrigin, clock = clock, log = { m -> log("[APNs] $m") }), scope) }
+  val hub = PickupHub(clock, outbox, publicUrl, walkRoute = walkRoute, carRoute = carRoute, scope = scope, push = PassengerPushes.of(push, apnsService))
   val carRoutes = CarRoutes(tmap = tmapRoute, osrm = carRoute, clock = clock)
   return ServerDeps(
     hub,
@@ -220,6 +246,7 @@ fun createDeps(
     carRoutes = carRoutes,
     routeGate = routeGate,
     push = push,
+    apns = apnsService,
     apple = apple,
   )
 }

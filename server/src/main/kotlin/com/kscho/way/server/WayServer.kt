@@ -12,6 +12,9 @@ import com.kscho.way.server.pickup.PassengerLocationRequest
 import com.kscho.way.server.pickup.PickupError
 import com.kscho.way.server.pickup.PickupHub
 import com.kscho.way.server.pickup.SharingRequest
+import com.kscho.way.server.push.ApnsDevice
+import com.kscho.way.server.push.ApnsRegisterRequest
+import com.kscho.way.server.push.ApnsService
 import com.kscho.way.server.push.PushSubscribeRequest
 import com.kscho.way.server.push.PushSubscription
 import com.kscho.way.server.push.WebPushService
@@ -87,6 +90,8 @@ class ServerDeps(
   val routeGate: RateGate = RateGate(ROUTE_PER_IP_PER_MINUTE, 60_000),
   /** 동승자 '도착 알림 받기'(웹 푸시). 서버 키(WAY_VAPID_*)가 없으면 null — 웹은 버튼을 숨긴다. */
   val push: WebPushService? = null,
+  /** iPhone App Clip 알림(APNs). 서버 키(WAY_APNS_*)가 없으면 null — App Clip 은 앞에 있을 때 지역 알림만 띄운다. */
+  val apns: ApnsService? = null,
   /** iPhone 동승자 App Clip·앱 연결(AASA)과 Smart App Banner. 값이 없으면 끈다. */
   val apple: AppleAppSite = AppleAppSite(),
 )
@@ -290,6 +295,21 @@ private fun Route.passengerRoutes(deps: ServerDeps) {
         hub.requireOpenLink(token)
       } catch (e: PickupError) {
         push.forget(token)
+        throw e
+      }
+      call.respond(HttpStatusCode.NoContent)
+    }
+    // App Clip 이 열릴 때마다 보내는 APNs 기기 토큰. 끝난 링크는 410, 틀린 토큰·환경은 400
+    post("/apns") {
+      val apns = deps.apns ?: return@post call.respond(HttpStatusCode.NotFound, ErrorDto(PUSH_OFF))
+      val token = call.token()
+      hub.requireOpenLink(token)
+      val device = ApnsDevice.of(call.receive<ApnsRegisterRequest>())
+      apns.register(token, device)
+      try {
+        hub.requireOpenLink(token)
+      } catch (e: PickupError) {
+        apns.forget(token)
         throw e
       }
       call.respond(HttpStatusCode.NoContent)
