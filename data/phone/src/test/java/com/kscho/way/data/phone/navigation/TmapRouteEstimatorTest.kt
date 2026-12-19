@@ -33,7 +33,7 @@ class TmapRouteEstimatorTest {
   private class FakeRoutes(var answer: suspend () -> TmapResult<TmapRoute>) : TmapRoutes {
     val asked = mutableListOf<RouteDetail>()
 
-    override suspend fun carRoute(from: LatLng, to: LatLng, detail: RouteDetail, searchOption: Int): TmapResult<TmapRoute> {
+    override suspend fun carRoute(from: LatLng, to: LatLng, detail: RouteDetail, searchOption: Int, reserve: Int): TmapResult<TmapRoute> {
       asked += detail
       return answer()
     }

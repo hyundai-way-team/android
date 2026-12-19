@@ -1,7 +1,9 @@
 package com.kscho.way.data.tmap.route
 
 import com.kscho.way.data.tmap.RouteDetail
+import com.kscho.way.data.tmap.TmapFailure
 import com.kscho.way.data.tmap.TmapHttp
+import com.kscho.way.data.tmap.TmapResult
 import com.kscho.way.data.tmap.TmapRoute
 import com.kscho.way.data.tmap.TmapRoutes
 import com.kscho.way.data.tmap.valueOrNull
@@ -31,9 +33,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * - 미리 보기: 차 위치에서 픽업 위치까지 TMAP 자동차 경로(경로선과 안내점까지)를 묻는다. TMAP 이 답하지 못하면 [base] 의 답
  *   (Pleos requestTrip, 그것도 없으면 직선 어림)을 쓰고, [base] 가 실패하면 직선 어림을 쓴다. 기다림을 줄이려고 [base] 에도 함께 묻는다.
- * - 가는 길: 차 위치는 [base] 가 3초마다 내는 진행에서 받는다. TMAP 경로는 [REFRESH_MILLIS] 에 한 번까지 다시 묻고,
- *   차가 경로선에서 [OFF_ROUTE_METERS] 넘게 [OFF_ROUTE_MILLIS] 동안 떨어져 있으면 바로 다시 찾는다(픽업 한 번에 [MAX_REROUTES] 번까지).
- *   남은 거리와 시간은 차를 경로선에 내려 남은 길이의 비율로 줄이고, 다음 안내점을 [NavEvent.Turn] 으로, 바뀐 경로선을 [NavEvent.Rerouted] 로 낸다.
+ *   핀을 맞출 때마다 묻는 물음이라 경로 몫 통에 [GUIDANCE_RESERVE] 번을 남겨 두고 묻는다(가는 길의 새로 묻기와 다시 찾기 몫).
+ * - 가는 길: 차 위치는 [base] 가 3초마다 내는 진행에서 받는다. 같은 자리를 미리 본 TMAP 경로가 있으면 오래됐어도 첫 진행부터 쓰고,
+ *   [REFRESH_MILLIS] 가 지났으면 첫 진행에서 바로 새로 묻는다. 그 뒤로는 [REFRESH_MILLIS] 에 한 번까지 다시 묻고,
+ *   차가 경로선에서 [OFF_ROUTE_METERS] 넘게 [OFF_ROUTE_MILLIS] 동안 떨어져 있으면 바로 다시 찾는다(픽업 한 번에 [MAX_REROUTES] 번까지,
+ *   몫이나 키 때문에 TMAP 에 묻지 못한 것은 세지 않는다). 남은 거리와 시간은 차를 경로선에 내려 남은 길이의 비율로 줄이고,
+ *   진행마다 지금 경로선을 [NavEvent.Rerouted] 로, 다음 안내점을 [NavEvent.Turn] 으로 함께 낸다.
  *   TMAP 경로가 없으면 [base] 의 진행(Pleos requestTrip 을 15초마다 받아 줄인 값, 없으면 직선 어림)을 그대로 낸다.
  */
 class TmapRouteNavigator(
@@ -60,7 +65,7 @@ class TmapRouteNavigator(
   override suspend fun preview(destination: LatLng, name: String): RoutePreview = coroutineScope {
     val fallback = async { attempt { base.preview(destination, name) } }
     val from = attempt { base.currentLocation() }.getOrNull()
-    val route = from?.let { ask(it, destination) }
+    val route = from?.let { ask(it, destination, reserve = GUIDANCE_RESERVE).usable() }
     if (route != null) {
       fallback.cancel()
       previewed = Previewed(destination, route, clock())
@@ -72,9 +77,12 @@ class TmapRouteNavigator(
 
   override suspend fun startGuidance(destination: LatLng, name: String, address: String) {
     val now = clock()
-    val fresh = previewed?.takeIf { Geo.distanceMeters(it.destination, destination) <= SAME_POINT_METERS && now - it.atMillis < REFRESH_MILLIS }
+    // 출발 확인의 도착 예정은 이 미리 보기에서 나왔다. 오래됐어도 첫 진행부터 이 경로로 줄여야 남은 시간이 출발 직후
+    // Pleos requestTrip 으로 바뀌었다가 TMAP 으로 돌아오지 않는다(도착 예정 변경 문자가 두 번 가지 않는다). 오래됐으면 첫 진행에서 새로 묻는다.
+    val same = previewed?.takeIf { Geo.distanceMeters(it.destination, destination) <= SAME_POINT_METERS }
+    val askedAt = same?.atMillis?.takeIf { now - it < REFRESH_MILLIS }
     stopTracking()
-    val started = Guidance(destination, fresh?.route, fresh?.atMillis ?: now)
+    val started = Guidance(destination, same?.route, askedAt)
     guidance = started
     try {
       base.startGuidance(destination, name, address)
@@ -109,9 +117,15 @@ class TmapRouteNavigator(
     if (tracking != null && here != null) tracking.progress(event as NavEvent.Progress, here) else _events.emit(event)
   }
 
-  /** TMAP 자동차 경로. 경로선이 없거나 [timeoutMillis] 안에 답하지 못하면 null. */
-  private suspend fun ask(from: LatLng, to: LatLng): TmapRoute? =
-    attempt { withTimeoutOrNull(timeoutMillis) { routes.carRoute(from, to, RouteDetail.FULL) } }.getOrNull()?.valueOrNull()?.takeIf { it.path.size >= 2 }
+  /** TMAP 자동차 경로의 답. [timeoutMillis] 안에 답하지 못했거나 예외가 나면 null. */
+  private suspend fun ask(from: LatLng, to: LatLng, reserve: Int = 0): TmapResult<TmapRoute>? =
+    attempt { withTimeoutOrNull(timeoutMillis) { routes.carRoute(from, to, RouteDetail.FULL, reserve = reserve) } }.getOrNull()
+
+  /** 경로선이 있는 답만 쓴다. */
+  private fun TmapResult<TmapRoute>?.usable(): TmapRoute? = this?.valueOrNull()?.takeIf { it.path.size >= 2 }
+
+  /** 기기 몫(통, 하루), 429, 키 오류로 TMAP 이 길을 찾지 않았다. 이런 다시 찾기는 픽업 한 번의 횟수에 세지 않는다. */
+  private fun TmapResult<TmapRoute>?.refused(): Boolean = this is TmapResult.Unavailable && why in REFUSALS
 
   private suspend fun <T> attempt(block: suspend () -> T): Result<T> =
     try {
@@ -122,13 +136,28 @@ class TmapRouteNavigator(
       Result.failure(e)
     }
 
-  /** 픽업 한 번의 TMAP 경로 상태. 진행은 [base] 의 수집 코루틴에서, 다시 묻기는 [asks] 에서 오므로 상태는 잠그고 바꾼다. */
-  private inner class Guidance(private val destination: LatLng, route: TmapRoute?, routeAtMillis: Long) {
+  private enum class Ask {
+    NONE,
+
+    /** 처음 묻기와 [REFRESH_MILLIS] 마다 새로 묻기. */
+    REFRESH,
+
+    /** 길을 벗어나 다시 찾기. */
+    REROUTE,
+  }
+
+  private class Step(val path: List<LatLng>?, val shown: NavEvent.Progress, val turn: TurnInstruction?, val ask: Ask)
+
+  /**
+   * 픽업 한 번의 TMAP 경로 상태. 진행은 [base] 의 수집 코루틴에서, 다시 묻기는 [asks] 에서 오므로 상태는 잠그고 바꾼다.
+   * [askedAt] 이 null 이면 첫 진행에서 TMAP 에 묻는다.
+   */
+  private inner class Guidance(private val destination: LatLng, route: TmapRoute?, askedAt: Long?) {
     private val job = SupervisorJob(scope.coroutineContext[Job])
     private val asks = CoroutineScope(scope.coroutineContext + job)
     private var route: TmapRoute? = route
     private var line: RouteLine? = route?.let { RouteLine(it.path) }
-    private var askedAt: Long? = if (route != null) routeAtMillis else null
+    private var askedAt: Long? = askedAt
     private var offSince: Long? = null
     private var reroutes = 0
     private var asking: Job? = null
@@ -138,15 +167,18 @@ class TmapRouteNavigator(
 
     suspend fun progress(reported: NavEvent.Progress, here: LatLng) {
       val now = clock()
-      val (shown, turn, askNow) =
+      val step =
         synchronized(this) {
           last = here
           val on = onRoute(here, now)
-          Triple(on?.first ?: reported, on?.second, decideAsk(now))
+          Step(route?.path, on?.first ?: reported, on?.second, decideAsk(now))
         }
-      _events.emit(shown)
-      turn?.let { _events.emit(NavEvent.Turn(it)) }
-      if (askNow) asking = asks.launch { answer(here) }
+      // 경로선은 바뀔 때만이 아니라 진행마다 같이 낸다. 받는 쪽이 놓쳐도(PickupCoordinator 는 픽업을 서버에 만들기 전에 온 일을 버린다)
+      // 다음 진행에서 다시 받는다. 같은 목록이라 받는 쪽에서는 바뀌는 것이 없다
+      step.path?.let { _events.emit(NavEvent.Rerouted(it, fromTmap = true)) }
+      _events.emit(step.shown)
+      step.turn?.let { _events.emit(NavEvent.Turn(it)) }
+      if (step.ask != Ask.NONE) asking = asks.launch { answer(here, rerouting = step.ask == Ask.REROUTE) }
     }
 
     /** 지금 경로로 본 진행과 다음 안내. 경로가 없으면 null. 경로선에서 떨어진 시간도 여기서 잰다. */
@@ -161,26 +193,32 @@ class TmapRouteNavigator(
       return NavEvent.Progress(here, seconds, meters, now + seconds * 1000L) to TurnGuide.next(l, r.turns, position)
     }
 
-    private fun decideAsk(now: Long): Boolean {
-      if (asking?.isActive == true) return false
+    private fun decideAsk(now: Long): Ask {
+      if (asking?.isActive == true) return Ask.NONE
       val asked = askedAt
       val off = offSince
       val ask =
         when {
-          asked == null -> true
+          asked == null -> Ask.REFRESH
           route != null && off != null && now - off >= OFF_ROUTE_MILLIS && reroutes < MAX_REROUTES -> {
             reroutes++
             offSince = now
-            true
+            Ask.REROUTE
           }
-          else -> now - asked >= REFRESH_MILLIS
+          now - asked >= REFRESH_MILLIS -> Ask.REFRESH
+          else -> Ask.NONE
         }
-      if (ask) askedAt = now
+      if (ask != Ask.NONE) askedAt = now
       return ask
     }
 
-    private suspend fun answer(from: LatLng) {
-      val found = ask(from, destination) ?: return
+    private suspend fun answer(from: LatLng, rerouting: Boolean) {
+      val result = ask(from, destination)
+      val found = result.usable()
+      if (found == null) {
+        if (rerouting && result.refused()) synchronized(this) { reroutes-- }
+        return
+      }
       if (guidance !== this) return
       val update =
         synchronized(this) {
@@ -207,8 +245,16 @@ class TmapRouteNavigator(
     const val OFF_ROUTE_METERS = 40.0
     const val OFF_ROUTE_MILLIS = 30_000L
 
-    /** 픽업 한 번에 길을 벗어나 다시 찾는 횟수. */
+    /** 픽업 한 번에 길을 벗어나 다시 찾는 횟수. 몫이나 키 때문에 TMAP 에 묻지 못한 것은 세지 않는다. */
     const val MAX_REROUTES = 5
+
+    /**
+     * 미리 보기가 경로 몫 통(기기 30번)에 남겨 두는 횟수. 핀을 여러 번 옮겨도 가는 길의 새로 묻기(2분마다)와
+     * 다시 찾기(최대 5번)는 TMAP 에 물을 수 있게 한다.
+     */
+    const val GUIDANCE_RESERVE = 10
+
+    private val REFUSALS = setOf(TmapFailure.QUOTA, TmapFailure.THROTTLED, TmapFailure.BAD_KEY)
 
     /** 미리 본 경로를 출발에 그대로 쓰는 도착지 차이. */
     private const val SAME_POINT_METERS = 1.0

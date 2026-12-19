@@ -22,6 +22,18 @@ class TmapQuotaTest {
   }
 
   @Test
+  fun reserve_leavesThatManyTokensInTheBucket_forOtherCallers() {
+    val quota = TmapQuota(daily = 300, burst = 4, clock = { now })
+    assertNull(quota.take(reserve = 2))
+    assertNull(quota.take(reserve = 2))
+    assertEquals(TmapQuota.Refusal.BURST, quota.take(reserve = 2))
+    assertNull(quota.take())
+    assertNull(quota.take())
+    assertEquals(TmapQuota.Refusal.BURST, quota.take())
+    assertEquals(4, quota.usedToday)
+  }
+
+  @Test
   fun theDay_turnsAtKoreanMidnight_notAtUtcMidnight() {
     // 2027-01-01 14:59:59Z 는 한국 시각 1월 1일 23:59:59 다
     now = Instant.parse("2027-01-01T14:59:59Z").toEpochMilli()

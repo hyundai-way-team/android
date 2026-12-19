@@ -413,6 +413,18 @@ class TmapClientTest {
   }
 
   @Test
+  fun carRoute_withAReserve_leavesRouteTokensForGuidance_andCachedAnswersCostNothing() = runBlocking {
+    repeat(3) { answer(200, "car-route-full.json") }
+    val tmap = client(limits = TmapLimits(routeBurst = 3))
+
+    assertTrue(tmap.carRoute(car, pickup, reserve = 2) is TmapResult.Found)
+    assertTrue(tmap.carRoute(car, pickup, reserve = 2) is TmapResult.Found)
+    assertEquals(TmapResult.Unavailable(TmapFailure.THROTTLED), tmap.carRoute(car, Geo.offset(pickup, east = 500.0, north = 0.0), reserve = 2))
+    assertTrue(tmap.carRoute(car, Geo.offset(pickup, east = 500.0, north = 0.0)) is TmapResult.Found)
+    assertEquals(2, server.requestCount)
+  }
+
+  @Test
   fun defaultLimits_followTheDecidedDeviceShares() {
     assertEquals(TmapLimits(300, 30, 2_000, 100, 2_000, 100), TmapLimits())
   }

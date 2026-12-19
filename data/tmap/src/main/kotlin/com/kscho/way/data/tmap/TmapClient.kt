@@ -24,7 +24,8 @@ interface TmapPlaces {
 
 /** 자동차·보행자 경로. 둘은 같은 경로안내 몫을 쓴다. */
 interface TmapRoutes {
-  suspend fun carRoute(from: LatLng, to: LatLng, detail: RouteDetail = RouteDetail.FULL, searchOption: Int = 0): TmapResult<TmapRoute>
+  /** [reserve] 를 주면 경로 몫 통에 그만큼은 남겨 두고 묻는다([TmapQuota.take]). 캐시에 있는 답은 몫을 쓰지 않는다. */
+  suspend fun carRoute(from: LatLng, to: LatLng, detail: RouteDetail = RouteDetail.FULL, searchOption: Int = 0, reserve: Int = 0): TmapResult<TmapRoute>
 
   suspend fun pedestrianRoute(from: LatLng, to: LatLng, startName: String, endName: String): TmapResult<TmapRoute>
 }
@@ -87,7 +88,7 @@ class TmapClient(
     require(appKey.isNotBlank()) { "TMAP 앱 키가 비었어요" }
   }
 
-  override suspend fun carRoute(from: LatLng, to: LatLng, detail: RouteDetail, searchOption: Int): TmapResult<TmapRoute> {
+  override suspend fun carRoute(from: LatLng, to: LatLng, detail: RouteDetail, searchOption: Int, reserve: Int): TmapResult<TmapRoute> {
     val key = RouteKey(false, from.cell(ROUTE_CELL), to.cell(ROUTE_CELL), detail, searchOption)
     routes[key]?.let { return it }
     // 경로선까지 받은 답에는 합계도 있어서 합계만 물을 때 그대로 쓴다
@@ -100,7 +101,7 @@ class TmapClient(
           RouteField.number("searchOption", searchOption),
           RouteField.number("totalValue", detail.totalValue),
         )
-    return ask(Api.ROUTES, post(CAR_ROUTE_PATH, fields), onBadRequest = TmapResult.NoRoute) { body -> TmapParser.route(body)?.let { TmapResult.Found(it) } }
+    return ask(Api.ROUTES, post(CAR_ROUTE_PATH, fields), onBadRequest = TmapResult.NoRoute, reserve = reserve) { body -> TmapParser.route(body)?.let { TmapResult.Found(it) } }
       .also { if (it.cacheable) routes[key] = it }
   }
 
@@ -162,10 +163,10 @@ class TmapClient(
       .also { if (it.cacheable) addresses[key] = it }
   }
 
-  private suspend fun <T> ask(api: Api, request: Request, onBadRequest: TmapResult<T>, read: (String) -> TmapResult<T>?): TmapResult<T> {
+  private suspend fun <T> ask(api: Api, request: Request, onBadRequest: TmapResult<T>, reserve: Int = 0, read: (String) -> TmapResult<T>?): TmapResult<T> {
     if (keyRejected) return TmapResult.Unavailable(TmapFailure.BAD_KEY)
     val quota = quota(api)
-    when (quota.take()) {
+    when (quota.take(reserve)) {
       TmapQuota.Refusal.DAY -> {
         log.warn("${api.name}-day", "TMAP ${api.label} 오늘 몫(${quota.daily}번)을 다 썼거나 무료량이 끝났어요. 한국 시각 자정까지 다른 방법으로 답해요")
         return TmapResult.Unavailable(TmapFailure.QUOTA)

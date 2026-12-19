@@ -98,10 +98,12 @@ class TmapRouteNavigatorTest {
     var delayMillis = 0L
     val asked = mutableListOf<Triple<LatLng, LatLng, RouteDetail>>()
     val askedAt = mutableListOf<Long>()
+    val reserves = mutableListOf<Int>()
 
-    override suspend fun carRoute(from: LatLng, to: LatLng, detail: RouteDetail, searchOption: Int): TmapResult<TmapRoute> {
+    override suspend fun carRoute(from: LatLng, to: LatLng, detail: RouteDetail, searchOption: Int, reserve: Int): TmapResult<TmapRoute> {
       asked += Triple(from, to, detail)
       askedAt += clock()
+      reserves += reserve
       if (delayMillis > 0) delay(delayMillis)
       return answer(from)
     }
@@ -206,7 +208,7 @@ class TmapRouteNavigatorTest {
     report(here)
 
     assertEquals(
-      listOf(NavEvent.Progress(here, 90, 450, 90_000L), NavEvent.Turn(TurnInstruction(TurnKind.RIGHT, 150, "세종대로"))),
+      listOf(NavEvent.Rerouted(path, fromTmap = true), NavEvent.Progress(here, 90, 450, 90_000L), NavEvent.Turn(TurnInstruction(TurnKind.RIGHT, 150, "세종대로"))),
       events,
     )
     assertEquals(1, routes.asked.size)
@@ -266,6 +268,93 @@ class TmapRouteNavigatorTest {
   }
 
   @Test
+  fun guidance_startedLongAfterThePreview_keepsTheTmapEta_untilTheNewAnswer() = runTest {
+    // D-04 에서 TMAP 으로 미리 본 뒤 목적지를 고르느라 2분 넘게 지나 출발한다
+    val routes = routes().apply { answer = { TmapResult.Found(tmapRoute) } }
+    val navigator = navigator(routes)
+    val events = eventsOf(navigator)
+    navigator.preview(pickup, "픽업 위치")
+    advanceTimeBy(3 * 60_000L)
+    routes.delayMillis = 1_000
+    navigator.startGuidance(pickup, "픽업 위치", "주소")
+
+    report(car)
+    // 첫 진행부터 미리 본 TMAP 경로로 줄인 값이다. Pleos 의 999초는 나오지 않는다
+    val first = events.filterIsInstance<NavEvent.Progress>().single()
+    assertEquals(120, first.remainingSeconds)
+    assertEquals(2, routes.asked.size)
+
+    advanceTimeBy(1_000)
+    runCurrent()
+    assertTrue(events.filterIsInstance<NavEvent.Progress>().none { it.remainingSeconds == 999 })
+    assertEquals(listOf(0L, 3 * 60_000L), routes.askedAt)
+  }
+
+  @Test
+  fun guidance_forAnotherPoint_doesNotUseThePreviewedRoute() = runTest {
+    val routes = routes().apply { answer = { TmapResult.Found(tmapRoute) } }
+    val navigator = navigator(routes)
+    val events = eventsOf(navigator)
+    navigator.preview(pickup, "픽업 위치")
+    routes.answer = { TmapResult.Unavailable(TmapFailure.NETWORK) }
+    navigator.startGuidance(Geo.offset(pickup, east = 50.0, north = 0.0), "다른 자리", "주소")
+
+    report(car)
+    assertEquals(listOf(NavEvent.Progress(car, 999, 9_999, 999_000L)), events)
+  }
+
+  @Test
+  fun aMissedPathChange_comesAgainWithTheNextProgress() = runTest {
+    // 출발 뒤 첫 TMAP 답의 경로선을 받는 쪽이 놓친다(PickupCoordinator 는 픽업을 서버에 만들기 전에 온 일을 버린다)
+    val newPath = listOf(car, Geo.offset(car, east = 0.0, north = 200.0), pickup)
+    val routes = routes().apply { answer = { TmapResult.Found(tmapRoute.copy(path = newPath)) } }
+    val navigator = navigator(routes)
+    navigator.startGuidance(pickup, "픽업 위치", "주소")
+    report(car)
+    assertEquals(1, routes.asked.size)
+
+    val events = eventsOf(navigator)
+    advanceTimeBy(3_000)
+    report(car)
+    assertEquals(NavEvent.Rerouted(newPath, fromTmap = true), events.first())
+    assertTrue(events[1] is NavEvent.Progress)
+    assertEquals(1, routes.asked.size)
+  }
+
+  @Test
+  fun reroutes_refusedByTheQuota_doNotCountTowardsTheLimit() = runTest {
+    val routes = routes().apply { answer = { TmapResult.Found(tmapRoute) } }
+    val navigator = navigator(routes)
+    navigator.preview(pickup, "픽업 위치")
+    // 기기 경로 몫이 비어 다시 찾기가 TMAP 에 닿지 못하다가 200초 뒤에 풀린다
+    routes.answer = { if (testScheduler.currentTime < 200_000L) TmapResult.Unavailable(TmapFailure.THROTTLED) else TmapResult.Found(tmapRoute) }
+    navigator.startGuidance(pickup, "픽업 위치", "주소")
+
+    val detour = Geo.offset(car, east = 100.0, north = 100.0)
+    while (testScheduler.currentTime <= 420_000L) {
+      report(detour)
+      advanceTimeBy(3_000)
+    }
+
+    // 몫 때문에 묻지 못한 30초마다의 다시 찾기 여섯 번은 세지 않아서, 몫이 풀린 뒤 다섯 번을 다 쓴다
+    assertEquals(listOf(0L, 30_000L, 60_000L, 90_000L, 120_000L, 150_000L, 180_000L), routes.askedAt.filter { it < 200_000L })
+    // 다섯 번을 다 쓴 뒤로는 2분마다 새로 묻기만(330초 다음은 450초)
+    assertEquals(listOf(210_000L, 240_000L, 270_000L, 300_000L, 330_000L), routes.askedAt.filter { it >= 200_000L })
+  }
+
+  @Test
+  fun previews_leaveRouteQuotaForGuidance_guidanceDoesNot() = runTest {
+    val routes = routes().apply { answer = { TmapResult.Found(tmapRoute) } }
+    val navigator = navigator(routes)
+    navigator.preview(pickup, "픽업 위치")
+    advanceTimeBy(TmapRouteNavigator.REFRESH_MILLIS)
+    navigator.startGuidance(pickup, "픽업 위치", "주소")
+    report(car)
+
+    assertEquals(listOf(TmapRouteNavigator.GUIDANCE_RESERVE, 0), routes.reserves)
+  }
+
+  @Test
   fun guidance_refreshesTmapAtMostEveryTwoMinutes() = runTest {
     val routes = routes().apply { answer = { TmapResult.Found(tmapRoute) } }
     val navigator = navigator(routes)
@@ -316,7 +405,7 @@ class TmapRouteNavigatorTest {
 
     // 미리 보기, 30초마다 다시 찾기 다섯 번, 그 뒤로는 2분마다 새로 묻기만
     assertEquals(listOf(0L, 30_000L, 60_000L, 90_000L, 120_000L, 150_000L, 270_000L), routes.askedAt)
-    assertEquals(6, events.count { it is NavEvent.Rerouted })
+    assertTrue(events.filterIsInstance<NavEvent.Rerouted>().all { it.path == path && it.fromTmap })
     assertTrue(routes.asked.drop(1).all { it.first == detour && it.second == pickup })
   }
 

@@ -25,16 +25,19 @@ class TmapQuota(val daily: Int, val burst: Int, private val clock: () -> Long) {
     require(daily > 0 && burst > 0) { "하루 몫과 통 크기는 1 이상이어야 해요" }
   }
 
-  /** 한 번 쓸 수 있으면 null 을 돌려주고 몫을 하나 줄인다. */
+  /**
+   * 한 번 쓸 수 있으면 null 을 돌려주고 몫을 하나 줄인다. [reserve] 를 주면 통에 그만큼은 남겨 두고 꺼낸다.
+   * 덜 급한 물음(핀을 맞출 때의 경로 미리 보기)이 급한 물음(가는 길의 새로 묻기와 다시 찾기) 몫까지 쓰지 않게 한다.
+   */
   @Synchronized
-  fun take(): Refusal? {
+  fun take(reserve: Int = 0): Refusal? {
     val now = clock()
     rollOver(now)
     if (exhausted || used >= daily) return Refusal.DAY
     if (now < pausedUntil) return Refusal.BURST
     if (refilledAt != Long.MIN_VALUE) tokens = minOf(burst.toDouble(), tokens + (now - refilledAt).coerceAtLeast(0) * daily.toDouble() / DAY_MILLIS)
     refilledAt = now
-    if (tokens < 1.0) return Refusal.BURST
+    if (tokens < 1.0 + reserve.coerceAtLeast(0)) return Refusal.BURST
     tokens -= 1.0
     used++
     return null
