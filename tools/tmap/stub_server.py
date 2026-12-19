@@ -18,6 +18,7 @@ android 와 ios 저장소에 같은 파일을 둔다.
   GET  /tmap/pois                             searchtypCd·radius 를 따른다. 중심과 반경(km)이 있으면 그 안에서(R 이면 가까운 순), 반경이 없거나 0 이면
                                               전국(부산, 대구 등에 흩어 둔 POI). R 인데 중심이나 반경이 없으면 400(9401).
                                               검색어에 '신촌'이 있으면 본보기(pois-sinchon.json)를 반경으로 거른다.
+                                              만든 POI 는 모두 스텁동에 있고, 세 곳 중 한 곳은 도로명 주소 없이 지번(firstNo-secondNo)만 준다.
   GET  /tmap/geo/reversegeocoding             본보기(reverse-sinchon.json) 모양의 주소. 신촌역 둘레가 아니면 '스텁로' 주소를 만든다.
                                               만든 주소 네 칸 중 한 칸은 점에 도로명 주소가 없어 TMAP 이 1km 안에서 찾아 준 것처럼
                                               mappingDistance 가 150m 넘는 도로명 주소를 준다. 나머지는 20m 안이다.
@@ -400,6 +401,8 @@ class Handler(BaseHTTPRequestHandler):
                 p = offset(at, east=150 * n, north=-90 * n)
             front = offset(p, east=0, north=-12)
             poi_id = str(9_000_000 + zlib.crc32(f"{keyword}:{n}:{city}".encode()) % 1_000_000)
+            # 세 곳 중 한 곳은 도로명 주소가 없다. 앱은 번지까지 적은 지번 주소로 같은 동의 장소를 가른다
+            has_road = n % 3 != 0
             pois.append(
                 {
                     "id": poi_id,
@@ -416,12 +419,14 @@ class Handler(BaseHTTPRequestHandler):
                     "middleAddrName": district,
                     "lowerAddrName": "스텁동",
                     "detailAddrName": "",
-                    "roadName": "스텁로",
-                    "firstBuildNo": str(n * 10),
-                    "secondBuildNo": "0",
+                    "firstNo": str(100 + n),
+                    "secondNo": str(n % 4),
+                    "roadName": "스텁로" if has_road else "",
+                    "firstBuildNo": str(n * 10) if has_road else "",
+                    "secondBuildNo": "0" if has_road else "",
                     "radius": f"{meters(center, p) / 1000:.2f}" if center else "",
                     "rpFlag": "16",
-                    "newAddressList": {"newAddress": [{"fullAddressRoad": f"{city} {district} 스텁로 {n * 10}"}]},
+                    "newAddressList": {"newAddress": [{"fullAddressRoad": f"{city} {district} 스텁로 {n * 10}"}] if has_road else []},
                 }
             )
         body = {"searchPoiInfo": {"totalCount": str(count), "count": str(count), "page": "1", "pois": {"poi": pois}}}

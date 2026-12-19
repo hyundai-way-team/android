@@ -67,7 +67,7 @@ class TmapPlaceRepositoryTest {
     TmapPoi(
       id = "1102539",
       name = "신촌역[2호선]",
-      address = "서울 마포구 노고산동",
+      address = "서울 마포구 노고산동 57-1",
       roadAddress = "서울 마포구 신촌로 지하 90",
       front = LatLng(37.5552756, 126.9367251),
       center = LatLng(37.5550587, 126.9368346),
@@ -101,13 +101,23 @@ class TmapPlaceRepositoryTest {
 
     assertEquals(
       listOf(
-        Place("tmap:1102539", "신촌역[2호선]", "서울 마포구 노고산동", LatLng(37.5552756, 126.9367251)),
-        Place("tmap:2", "입구 없음", "서울 마포구 노고산동", LatLng(37.5550587, 126.9368346)),
+        Place("tmap:1102539", "신촌역[2호선]", "서울 마포구 신촌로 지하 90", LatLng(37.5552756, 126.9367251)),
+        Place("tmap:2", "입구 없음", "서울 마포구 신촌로 지하 90", LatLng(37.5550587, 126.9368346)),
       ),
       places,
     )
     assertEquals(listOf(Triple("신촌역", HERE, 8)), tmap.searched)
     assertTrue(offline.searched.isEmpty())
+  }
+
+  @Test
+  fun search_listsTheRoadAddress_orTheLotAddressDownToTheNumber() = runTest {
+    // 같은 동의 두 곳도 목록에서 가를 수 있어야 한다
+    val parking = station.copy(id = "4", name = "노고산동 공영주차장", address = "서울 마포구 노고산동 31-10", roadAddress = null)
+    val exit = station.copy(id = "5", name = "신촌역2번출구", address = "서울 마포구 노고산동 31", roadAddress = null)
+    tmap.pois = TmapResult.Found(listOf(station, parking, exit))
+
+    assertEquals(listOf("서울 마포구 신촌로 지하 90", "서울 마포구 노고산동 31-10", "서울 마포구 노고산동 31"), repo.search("신촌").map { it.address })
   }
 
   @Test
@@ -124,7 +134,7 @@ class TmapPlaceRepositoryTest {
 
   @Test
   fun search_withNothingNearby_asksNationwideOnce() = runTest {
-    val far = station.copy(id = "3", name = "부산역", address = "부산 동구 초량동", front = LatLng(35.1152, 129.0422))
+    val far = station.copy(id = "3", name = "부산역", address = "부산 동구 초량동", roadAddress = null, front = LatLng(35.1152, 129.0422))
     tmap.pois = TmapResult.Empty
     tmap.nationwide = TmapResult.Found(listOf(far))
 

@@ -114,17 +114,25 @@ internal object TmapParser {
     val front = latLng(item.number("frontLat"), item.number("frontLon"))
     val center = latLng(item.number("noorLat"), item.number("noorLon"))
     if (front == null && center == null) return null
-    val address = listOf("upperAddrName", "middleAddrName", "lowerAddrName").mapNotNull { item.text(it) }.joinToString(" ")
+    val area = listOf("upperAddrName", "middleAddrName", "lowerAddrName", "detailAddrName").mapNotNull { item.text(it) }
+    val address = (area + listOfNotNull(houseNumber(item.text("firstNo"), item.text("secondNo")))).joinToString(" ")
     return TmapPoi(id, name, address, roadAddress(item), front, center)
   }
 
+  /** newAddressList 의 첫 도로명 주소. 없으면 시·도, 시·군·구 뒤에 roadName 과 건물 번호를 붙인다. */
   private fun roadAddress(item: JsonObject): String? {
     val listed = ((item.obj("newAddressList") as? JsonObject)?.obj("newAddress") as? JsonArray)?.firstOrNull() as? JsonObject
     listed?.text("fullAddressRoad")?.let { return it }
     val road = item.text("roadName") ?: return null
-    val main = item.text("firstBuildNo")?.takeUnless { it == "0" }
-    val sub = item.text("secondBuildNo")?.takeUnless { it == "0" }
-    return listOfNotNull(road, listOfNotNull(main, sub).joinToString("-").ifEmpty { null }).joinToString(" ")
+    val area = listOf("upperAddrName", "middleAddrName").mapNotNull { item.text(it) }
+    return (area + listOfNotNull(road, houseNumber(item.text("firstBuildNo"), item.text("secondBuildNo")))).joinToString(" ")
+  }
+
+  /** 본번과 부번을 "57-1" 처럼 잇는다. 본번이 없거나 0 이면 null, 부번이 없거나 0 이면 본번만 쓴다. */
+  private fun houseNumber(main: String?, sub: String?): String? {
+    val first = main?.takeUnless { it == "0" } ?: return null
+    val second = sub?.takeUnless { it == "0" } ?: return first
+    return "$first-$second"
   }
 
   private fun latLng(point: JsonElement?): LatLng? {

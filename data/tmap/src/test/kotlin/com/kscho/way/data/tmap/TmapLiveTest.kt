@@ -152,16 +152,9 @@ class TmapLiveTest {
   /** 흉내 서버는 만든 주소 네 칸 중 한 칸에 150m 넘게 떨어진 도로명 주소를 준다. 실제 TMAP 에는 묻지 않는다(주소 24번). */
   @Test
   fun stubOnly_farRoadAddresses_nameThePickupByTheLot() = runBlocking {
-    assumeTrue("TMAP_BASE_URL 로 흉내 서버를 줄 때만 돌아요", baseUrl.isNotBlank() && !baseUrl.contains("openapi.sk.com"))
-    val unnamed = LocationDescription(LocationDescription.UNNAMED_TITLE, "")
-    val offline =
-      object : PlaceRepository {
-        override suspend fun search(query: String): List<Place> = emptyList()
-
-        override suspend fun describe(location: LatLng): LocationDescription = unnamed
-      }
+    assumeStub()
     val tmap = client()
-    val places = TmapPlaceRepository(tmap, origin = { null }, fallback = offline)
+    val places = TmapPlaceRepository(tmap, origin = { null }, fallback = NothingOffline)
     var near = 0
     var far = 0
     for (step in 0 until 24) {
@@ -178,6 +171,27 @@ class TmapLiveTest {
     }
     println("[TMAP] 주소 24곳 → 가까운 도로명 $near, 먼 도로명 $far")
     assertTrue(near > 0 && far > 0)
+  }
+
+  /** 흉내 서버가 만든 장소는 모두 스텁동에 있고 세 곳 중 한 곳은 도로명 주소가 없다. 목록 주소로 서로 가를 수 있어야 한다(검색 1번). */
+  @Test
+  fun stubOnly_placeList_showsTheRoadAddress_orTheLotDownToTheNumber() = runBlocking {
+    assumeStub()
+    val addresses = TmapPlaceRepository(client(), origin = { cityHall }, fallback = NothingOffline).search("카페").map { it.address }
+    println("[TMAP] 장소 목록 주소 → $addresses")
+    assertEquals(TmapPlaceRepository.RESULT_COUNT, addresses.size)
+    assertEquals("같은 동의 장소도 주소가 달라야 해요", addresses.size, addresses.toSet().size)
+    assertTrue(addresses.any { it.contains(" 스텁로 ") })
+    assertTrue(addresses.any { Regex(""".* 스텁동 \d+(-\d+)?""").matches(it) })
+  }
+
+  private fun assumeStub() = assumeTrue("TMAP_BASE_URL 로 흉내 서버를 줄 때만 돌아요", baseUrl.isNotBlank() && !baseUrl.contains("openapi.sk.com"))
+
+  /** 앱 안 색인이 둘레에서 아무것도 찾지 못한 것처럼 답한다. TMAP 이 지은 이름만 보려고 쓴다. */
+  private object NothingOffline : PlaceRepository {
+    override suspend fun search(query: String): List<Place> = emptyList()
+
+    override suspend fun describe(location: LatLng): LocationDescription = LocationDescription(LocationDescription.UNNAMED_TITLE, "")
   }
 
   private fun TmapResult<*>.summary(): String =

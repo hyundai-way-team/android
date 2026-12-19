@@ -187,8 +187,9 @@ class TmapParserTest {
     assertEquals(listOf("신촌역[2호선]", "신촌역[경의중앙선]", "신촌역2번출구"), pois.map { it.name })
     val station = pois.first()
     assertEquals("1102539", station.id)
-    assertEquals("서울 마포구 노고산동", station.address)
+    assertEquals("서울 마포구 노고산동 57-1", station.address)
     assertEquals("서울 마포구 신촌로 지하 90", station.roadAddress)
+    assertEquals(listOf("서울 마포구 노고산동 57-1", "서울 서대문구 대현동 37", "서울 마포구 노고산동 31"), pois.map { it.address })
     assertEquals(LatLng(37.5552756, 126.9367251), station.front)
     assertEquals(LatLng(37.5550587, 126.9368346), station.center)
     assertEquals(station.front, station.location)
@@ -212,6 +213,23 @@ class TmapParserTest {
     assertEquals(LatLng(37.5, 127.0), pois[0].location)
     assertEquals("서울 신촌동", pois[0].address)
     assertEquals("연세로 50-1", pois[1].roadAddress)
+  }
+
+  @Test
+  fun poiLotAddress_carriesTheDetailAreaAndTheLotNumber() {
+    fun address(fields: String): String =
+      TmapParser.pois("""{"searchPoiInfo":{"pois":{"poi":[{"id":"1","name":"주차장","frontLat":"37.55","frontLon":"126.92","upperAddrName":"서울","middleAddrName":"마포구","lowerAddrName":"서교동",$fields}]}}}""")!!.single().address
+    assertEquals("서울 마포구 서교동 395-166", address(""""detailAddrName":"","firstNo":"395","secondNo":"166""""))
+    assertEquals("서울 마포구 서교동 395", address(""""firstNo":"395","secondNo":"0""""))
+    assertEquals("서울 마포구 서교동 395", address(""""firstNo":395,"secondNo":"""""))
+    assertEquals("서울 마포구 서교동", address(""""firstNo":"0","secondNo":"0""""))
+    assertEquals("서울 마포구 서교동 1가 12-3", address(""""detailAddrName":"1가","firstNo":"12","secondNo":"3""""))
+  }
+
+  @Test
+  fun poiRoadAddress_withoutTheListedOne_isBuiltWithTheCityAndDistrict() {
+    val body = """{"searchPoiInfo":{"pois":{"poi":[{"id":"1","name":"연세대","noorLat":"37.56","noorLon":"126.93","upperAddrName":"서울","middleAddrName":"서대문구","lowerAddrName":"신촌동","roadName":"연세로","firstBuildNo":"50","secondBuildNo":"0","newAddressList":{"newAddress":[]}}]}}}"""
+    assertEquals("서울 서대문구 연세로 50", TmapParser.pois(body)!!.single().roadAddress)
   }
 
   @Test

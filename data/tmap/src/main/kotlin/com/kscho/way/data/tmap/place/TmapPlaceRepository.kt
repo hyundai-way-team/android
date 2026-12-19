@@ -18,7 +18,7 @@ import kotlinx.coroutines.coroutineScope
  *
  * - 검색: 공백을 뺀 [MIN_QUERY_LENGTH] 글자 이상일 때만 TMAP POI 를 [RESULT_COUNT] 개, [origin] 둘레
  *   ([com.kscho.way.data.tmap.TmapClient.POI_RADIUS_KM] km)에서 찾는다. 둘레에 맞는 곳이 없으면(먼 목적지 등) 전국에서 정확도순으로 한 번 더 찾는다.
- *   더 짧은 검색어는 몫을 아끼려고 오프라인 색인으로 찾는다.
+ *   더 짧은 검색어는 몫을 아끼려고 오프라인 색인으로 찾는다. 목록의 주소는 도로명 주소, 없으면 번지까지 적은 지번 주소라서 같은 동의 장소도 가를 수 있다.
  * - 설명: 제목은 오프라인 문구("<장소> 앞", "<도로> 근처")를 그대로 두고, 둘째 줄을 TMAP 역지오코딩 주소로 바꾼다.
  *   오프라인 색인이 둘레에서 아무것도 찾지 못했을 때([LocationDescription.UNNAMED_TITLE])만 제목도 TMAP 주소로 바꾼다.
  *   TMAP 주소를 섞은 설명에는 오프라인 문구를 [LocationDescription.withoutTmap] 으로 같이 둔다. 지난 픽업 기록에는 그 문구만 남는다.
@@ -60,7 +60,7 @@ class TmapPlaceRepository(
 
   private fun placeOf(poi: TmapPoi): Place? {
     val at = poi.location ?: return null
-    return Place(id = "$ID_PREFIX${poi.id}", name = poi.name, address = poi.address.ifBlank { poi.roadAddress.orEmpty() }, location = at)
+    return Place(id = "$ID_PREFIX${poi.id}", name = poi.name, address = poi.roadAddress ?: poi.address, location = at)
   }
 
   /**

@@ -16,7 +16,8 @@ data class TmapRoute(val meters: Int, val seconds: Int, val path: List<LatLng>, 
 data class TmapTurn(val location: LatLng, val pathIndex: Int, val turnType: Int, val kind: TurnKind, val description: String, val road: String)
 
 /**
- * TMAP 장소(POI). [address] 는 "서울 마포구 노고산동" 처럼 시·도, 시·군·구, 읍·면·동을 띄어 쓴 것이다.
+ * TMAP 장소(POI). [address] 는 "서울 마포구 노고산동 57-1" 처럼 시·도, 시·군·구, 읍·면·동(과 detailAddrName), 지번(firstNo-secondNo)을
+ * 띄어 쓴 지번 주소이고, [roadAddress] 는 "서울 마포구 신촌로 지하 90" 같은 도로명 주소다.
  * [front] 는 차가 닿는 입구, [center] 는 건물 가운데 좌표다.
  */
 data class TmapPoi(val id: String, val name: String, val address: String, val roadAddress: String?, val front: LatLng?, val center: LatLng?) {
