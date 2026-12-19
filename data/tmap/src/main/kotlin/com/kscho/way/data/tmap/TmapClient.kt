@@ -34,7 +34,8 @@ interface TmapRoutes {
  * TMAP REST 클라이언트(SK open API). 모든 요청에 appKey 헤더와 Accept: application/json 을 싣고, 좌표는 WGS84GEO 로 주고받는다.
  *
  * - 몫: 기기 하나가 하루에 쓸 횟수를 API 묶음(경로, POI, 주소)마다 [TmapLimits] 로 센다.
- * - 캐시: 메모리에만 둔다. 경로는 약 50m 칸으로 60초, POI 는 검색어와 0.01° 칸으로 10분, 주소는 약 10m 칸으로 10분.
+ * - 캐시: 메모리에만 둔다. 경로는 출발지 약 50m 칸, 도착지 약 5m 칸, searchOption 으로 60초, POI 는 검색어와 0.01° 칸으로 10분,
+ *   주소는 약 10m 칸으로 10분. 도착지 칸이 작은 것은 핀을 옮기면 옛 핀에서 끝나는 길을 다시 쓰지 않고 새로 묻게 하려는 것이다.
  * - 오류: 401·403 이면 이 실행이 끝날 때까지 부르지 않고, 429 QUOTA_EXCEEDED 면 그 묶음을 한국 시각 자정까지,
  *   429 THROTTLED 면 2초 쉰다. 경로 400 은 [TmapResult.NoRoute] 지만 요청 모양 오류([REQUEST_FORMAT_CODES])는 [TmapFailure.BAD_REQUEST] 이고,
  *   5xx·연결·시간 초과는 [TmapResult.Unavailable] 이다.
@@ -89,7 +90,7 @@ class TmapClient(
   }
 
   override suspend fun carRoute(from: LatLng, to: LatLng, detail: RouteDetail, searchOption: Int, reserve: Int): TmapResult<TmapRoute> {
-    val key = RouteKey(false, from.cell(ROUTE_CELL), to.cell(ROUTE_CELL), detail, searchOption)
+    val key = RouteKey(false, from.cell(ROUTE_ORIGIN_CELL), to.cell(ROUTE_DESTINATION_CELL), detail, searchOption)
     routes[key]?.let { return it }
     // 경로선까지 받은 답에는 합계도 있어서 합계만 물을 때 그대로 쓴다
     if (detail == RouteDetail.TOTALS) routes[key.copy(detail = RouteDetail.FULL)]?.let { return it.totalsOnly() }
@@ -106,7 +107,7 @@ class TmapClient(
   }
 
   override suspend fun pedestrianRoute(from: LatLng, to: LatLng, startName: String, endName: String): TmapResult<TmapRoute> {
-    val key = RouteKey(true, from.cell(ROUTE_CELL), to.cell(ROUTE_CELL), RouteDetail.FULL, 0)
+    val key = RouteKey(true, from.cell(ROUTE_ORIGIN_CELL), to.cell(ROUTE_DESTINATION_CELL), RouteDetail.FULL, 0)
     routes[key]?.let { return it }
     val fields =
       endpoints(from, to) +
@@ -289,8 +290,11 @@ class TmapClient(
     private const val JSON_TYPE = "application/json"
     private const val COORD_TYPE = "WGS84GEO"
 
-    /** 약 50m(위도 0.0005°). */
-    private const val ROUTE_CELL = 0.0005
+    /** 경로 출발지(차) 칸. 약 50m(위도 0.0005°). 달리는 차가 조금 움직여도 같은 답을 쓴다. */
+    private const val ROUTE_ORIGIN_CELL = 0.0005
+
+    /** 경로 도착지(핀) 칸. 약 5m(위도 0.00005°). 핀을 몇 m 넘게 옮기면 새로 묻는다. */
+    private const val ROUTE_DESTINATION_CELL = 0.00005
 
     /** 약 1km(0.01°). 검색 중심이 조금 움직여도 같은 답을 쓴다. */
     private const val POI_CELL = 0.01

@@ -444,7 +444,7 @@ class TmapClientTest {
   // 캐시
 
   @Test
-  fun routes_areKeptFor60Seconds_onA50mGrid() = runBlocking {
+  fun routes_areKeptFor60Seconds_onA50mGridAtTheCar() = runBlocking {
     repeat(2) { answer(200, "car-route-full.json") }
     val tmap = client()
 
@@ -457,6 +457,36 @@ class TmapClientTest {
 
     now += 1
     tmap.carRoute(car, pickup)
+    assertEquals(2, server.requestCount)
+  }
+
+  @Test
+  fun routes_toAMovedPickupPin_areAskedAgain_evenInsideTheOld50mCell() = runBlocking {
+    repeat(3) { answer(200, "car-route-full.json") }
+    val tmap = client()
+
+    val first = tmap.carRoute(car, pickup)
+    assertEquals("핀이 반 m 움직인 것은 같은 물음이에요", first, tmap.carRoute(car, LatLng(pickup.latitude + 0.000004, pickup.longitude - 0.000004)))
+    assertEquals(1, server.requestCount)
+
+    // 둘 다 옛 50m 칸 안이다. 기억한 길은 옛 핀에서 끝나서 새로 묻는다
+    tmap.carRoute(car, LatLng(pickup.latitude - 0.0002, pickup.longitude))
+    assertEquals("핀을 22m 옮기면 다시 물어요", 2, server.requestCount)
+    tmap.carRoute(car, LatLng(pickup.latitude, pickup.longitude + 0.0001))
+    assertEquals("핀을 9m 옮겨도 다시 물어요", 3, server.requestCount)
+  }
+
+  @Test
+  fun routes_withAnotherSearchOption_areAskedAgain() = runBlocking {
+    repeat(2) { answer(200, "car-route-full.json") }
+    val tmap = client()
+
+    tmap.carRoute(car, pickup)
+    tmap.carRoute(car, pickup, searchOption = 10)
+    assertEquals("추천 길과 최단 길은 다른 물음이에요", 2, server.requestCount)
+    request()
+    assertTrue(request().body.readUtf8().contains(""""searchOption":10"""))
+    tmap.carRoute(car, pickup, searchOption = 10)
     assertEquals(2, server.requestCount)
   }
 
