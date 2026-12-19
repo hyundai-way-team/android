@@ -243,7 +243,7 @@ class TmapRouteNavigatorTest {
     assertEquals(
       listOf(
         NavEvent.Progress(car, 999, 9_999, now + 999_000L),
-        NavEvent.Rerouted(path),
+        NavEvent.Rerouted(path, fromTmap = true),
         NavEvent.Progress(car, 120, 600, now + 120_000L),
         NavEvent.Turn(TurnInstruction(TurnKind.RIGHT, 300, "세종대로")),
       ),
@@ -262,7 +262,7 @@ class TmapRouteNavigatorTest {
 
     report(car)
     assertEquals(2, routes.asked.size)
-    assertTrue(NavEvent.Rerouted(path) in events)
+    assertTrue(NavEvent.Rerouted(path, fromTmap = true) in events)
   }
 
   @Test

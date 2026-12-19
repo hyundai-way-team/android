@@ -57,6 +57,7 @@ import com.kscho.way.presentation.component.theme.WayType
 import com.kscho.way.presentation.map.MapLine
 import com.kscho.way.presentation.map.MapPin
 import com.kscho.way.presentation.map.PinKind
+import com.kscho.way.presentation.map.TMAP_ATTRIBUTION
 import com.kscho.way.presentation.map.WayMap
 import com.kscho.way.presentation.plan.R
 import kotlin.math.max
@@ -145,7 +146,7 @@ fun ConfirmDepartureScreen(
       )
     }
     MapFrame {
-      RoutePreviewMap(check.route.path.ifEmpty { listOf(check.point.location) }, check.point.location, Modifier.fillMaxSize())
+      RoutePreviewMap(check.route.path.ifEmpty { listOf(check.point.location) }, check.point.location, check.route.fromTmap, Modifier.fillMaxSize())
     }
   }
 }
@@ -159,7 +160,7 @@ private fun InfoRow(label: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun RoutePreviewMap(path: List<LatLng>, pickup: LatLng, modifier: Modifier) {
+private fun RoutePreviewMap(path: List<LatLng>, pickup: LatLng, fromTmap: Boolean, modifier: Modifier) {
   BoxWithConstraints(modifier) {
     val lats = path.map { it.latitude } + pickup.latitude
     val lngs = path.map { it.longitude } + pickup.longitude
@@ -174,6 +175,7 @@ private fun RoutePreviewMap(path: List<LatLng>, pickup: LatLng, modifier: Modifi
       pins = listOfNotNull(path.firstOrNull()?.takeIf { path.size > 1 }?.let { MapPin(it, PinKind.CAR, "내 차 · 출발 지점") }, MapPin(pickup, PinKind.PICKUP, "픽업 위치")),
       caption = "지도 · 픽업 위치까지 경로 미리보기",
       interactive = true,
+      attribution = TMAP_ATTRIBUTION.takeIf { fromTmap },
     )
   }
 }

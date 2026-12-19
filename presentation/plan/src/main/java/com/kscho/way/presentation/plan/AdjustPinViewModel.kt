@@ -32,6 +32,8 @@ import kotlinx.coroutines.launch
 data class AdjustPinUiState(
   val origin: LatLng,
   val hasPlace: Boolean,
+  /** 핀이 처음 놓인 약속 장소가 TMAP 장소 검색에서 왔다. 지도에 TMAP 출처를 적는다. */
+  val placeFromTmap: Boolean = false,
   val passengerName: String?,
   val pin: LatLng,
   val checking: Boolean = true,
@@ -132,6 +134,7 @@ private fun initialState(draft: PickupDraft): AdjustPinUiState {
   return AdjustPinUiState(
     origin = origin,
     hasPlace = place != null,
+    placeFromTmap = place?.fromTmap == true,
     passengerName = draft.passenger.value?.callName,
     pin = draft.check.value?.point?.location ?: origin,
   )

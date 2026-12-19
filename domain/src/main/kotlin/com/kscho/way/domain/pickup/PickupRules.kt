@@ -123,5 +123,6 @@ object PickupRules {
   }
 
   /** 주행 화면은 plan.route.path 를 남은 길로 그리므로 새 경로선을 그 자리에 둔다. 거리와 시간은 Progress 가 바꾼다. */
-  private fun PickupState.withPath(nav: NavEvent.Rerouted): PickupState = copy(plan = plan.copy(route = plan.route.copy(path = nav.path)))
+  private fun PickupState.withPath(nav: NavEvent.Rerouted): PickupState =
+    copy(plan = plan.copy(route = plan.route.copy(path = nav.path, fromTmap = nav.fromTmap)))
 }

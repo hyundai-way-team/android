@@ -56,6 +56,7 @@ import com.kscho.way.presentation.map.MapLabel
 import com.kscho.way.presentation.map.MapLine
 import com.kscho.way.presentation.map.MapPin
 import com.kscho.way.presentation.map.PinKind
+import com.kscho.way.presentation.map.TMAP_ATTRIBUTION
 import com.kscho.way.presentation.map.WayMap
 import com.kscho.way.presentation.plan.R
 import kotlinx.coroutines.delay
@@ -150,6 +151,7 @@ fun AdjustPinScreen(
           else MapPin(state.pin, PinKind.PICKUP, "픽업 위치"),
         onCenterSettled = onPinSettled,
         showZoomButtons = true,
+        attribution = TMAP_ATTRIBUTION.takeIf { state.placeFromTmap },
       )
       val hint =
         when {

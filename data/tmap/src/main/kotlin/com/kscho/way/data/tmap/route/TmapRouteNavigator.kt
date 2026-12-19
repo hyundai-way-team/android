@@ -189,7 +189,7 @@ class TmapRouteNavigator(
           offSince = null
           last?.let { onRoute(it, clock()) }
         }
-      _events.emit(NavEvent.Rerouted(found.path))
+      _events.emit(NavEvent.Rerouted(found.path, fromTmap = true))
       update?.let { (shown, turn) ->
         _events.emit(shown)
         turn?.let { _events.emit(NavEvent.Turn(it)) }

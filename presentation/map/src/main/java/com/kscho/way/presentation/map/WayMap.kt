@@ -57,6 +57,10 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Point
 
+/**
+ * 앱의 지도(MapLibre, 앱 안 오프라인 지도). [attribution] 은 지도 위에 그린 데이터의 출처로, 오른쪽 아래 지도 출처 옆에 붙는다.
+ * TMAP 경로나 TMAP 장소를 그리면 [TMAP_ATTRIBUTION] 을 넘긴다.
+ */
 @Composable
 fun WayMap(
   center: LatLng,
@@ -75,6 +79,7 @@ fun WayMap(
   onVisibleAreaSettled: ((LatLng, Int) -> Unit)? = null,
   cameraPadding: PaddingValues = PaddingValues(),
   resumeFollowAfterMillis: Long? = null,
+  attribution: String? = null,
 ) {
   if (LocalInspectionMode.current) {
     Box(modifier.background(WayColors.MapBg))
@@ -222,7 +227,7 @@ fun WayMap(
         }
         Spacer(Modifier.size(6.dp))
       }
-      Text(ATTRIBUTION, fontSize = 10.sp, color = WayColors.Sub, modifier = Modifier.background(Color.White.copy(alpha = 0.7f)).padding(horizontal = 4.dp))
+      Text(attributionText(attribution), fontSize = 10.sp, color = WayColors.Sub, modifier = Modifier.background(Color.White.copy(alpha = 0.7f)).padding(horizontal = 4.dp))
     }
   }
 }

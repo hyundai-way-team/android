@@ -41,6 +41,7 @@ import com.kscho.way.presentation.component.theme.WayTheme
 import com.kscho.way.presentation.component.theme.WayType
 import com.kscho.way.presentation.map.MapPin
 import com.kscho.way.presentation.map.PinKind
+import com.kscho.way.presentation.map.TMAP_ATTRIBUTION
 import com.kscho.way.presentation.map.WayMap
 
 @Composable
@@ -126,6 +127,7 @@ fun SearchPlaceScreen(
           pins = if (place != null) listOf(MapPin(place.location, PinKind.PLACE, "검색한 장소")) else listOf(MapPin(center, PinKind.CAR, "현재 위치")),
           caption = if (place != null) "지도 · 검색한 약속 장소" else "지도 · 현재 위치",
           interactive = true,
+          attribution = TMAP_ATTRIBUTION.takeIf { place?.fromTmap == true },
         )
       } else {
         Box(Modifier.fillMaxSize().background(WayColors.MapBg))
