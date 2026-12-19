@@ -239,6 +239,33 @@ class TmapClientTest {
   }
 
   @Test
+  fun routeRequestFormatErrors_areBadRequest_notNoRoute_andEveryRoute400IsLogged() = runBlocking {
+    for (code in listOf("1100", "1101", "9401", "1006", "1007", "2902")) {
+      server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"id":"400","category":"tmap","code":"$code","message":"-"}}"""))
+    }
+    val tmap = client()
+
+    for (n in 0 until 5) {
+      assertEquals(TmapResult.Unavailable(TmapFailure.BAD_REQUEST), tmap.carRoute(car, Geo.offset(pickup, east = n * 500.0, north = 0.0)))
+    }
+    assertEquals(TmapResult.NoRoute, tmap.pedestrianRoute(car, pickup, "a", "b"))
+    assertEquals(listOf("1100", "1101", "9401", "1006", "1007", "2902"), logs.map { Regex("400\\((\\d+)\\)").find(it)!!.groupValues[1] })
+    assertTrue(logs.first(), logs.first().contains("RouteBodyEncoding"))
+    assertFalse(logs.last(), logs.last().contains("RouteBodyEncoding"))
+  }
+
+  @Test
+  fun aRequestFormatError_isNotKept_soTheNextAskGoesOut() = runBlocking {
+    server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"id":"400","category":"tmap","code":"1101"}}"""))
+    answer(200, "car-route-full.json")
+    val tmap = client()
+
+    assertEquals(TmapResult.Unavailable(TmapFailure.BAD_REQUEST), tmap.carRoute(car, pickup))
+    assertTrue(tmap.carRoute(car, pickup) is TmapResult.Found)
+    assertEquals(2, server.requestCount)
+  }
+
+  @Test
   fun unauthorized_turnsTheClientOff_forEveryApi() = runBlocking {
     answer(401, "error-401-unauthorized.json")
     val tmap = client()

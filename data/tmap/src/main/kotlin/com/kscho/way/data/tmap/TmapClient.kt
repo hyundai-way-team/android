@@ -34,7 +34,8 @@ interface TmapRoutes {
  * - 몫: 기기 하나가 하루에 쓸 횟수를 API 묶음(경로, POI, 주소)마다 [TmapLimits] 로 센다.
  * - 캐시: 메모리에만 둔다. 경로는 약 50m 칸으로 60초, POI 는 검색어와 0.01° 칸으로 10분, 주소는 약 10m 칸으로 10분.
  * - 오류: 401·403 이면 이 실행이 끝날 때까지 부르지 않고, 429 QUOTA_EXCEEDED 면 그 묶음을 한국 시각 자정까지,
- *   429 THROTTLED 면 2초 쉰다. 경로 400 은 [TmapResult.NoRoute], 5xx·연결·시간 초과는 [TmapResult.Unavailable] 이다.
+ *   429 THROTTLED 면 2초 쉰다. 경로 400 은 [TmapResult.NoRoute] 지만 요청 모양 오류([REQUEST_FORMAT_CODES])는 [TmapFailure.BAD_REQUEST] 이고,
+ *   5xx·연결·시간 초과는 [TmapResult.Unavailable] 이다.
  * - 로그: 까닭마다 1분에 한 번만 적고 키와 좌표는 적지 않는다.
  * - 스레드: 답 본문(경로는 100KB 를 넘기도 한다)은 [parseContext] 에서 읽는다. 화면(Main)에서 불러도 화면 스레드에서 JSON 을 풀지 않는다.
  */
@@ -198,8 +199,15 @@ class TmapClient(
           }
       status == 204 -> TmapResult.Empty
       status == 400 -> {
-        if (onBadRequest is TmapResult.Unavailable) log.warn("${api.name}-400", "TMAP ${api.label} 400(${codeOf(reply)})")
-        onBadRequest
+        val code = codeOf(reply)
+        // 요청 모양 오류는 길이 없는 것이 아니라 이 앱이 보낸 물음이 틀린 것이라 따로 알린다(경로 본문 JSON·form 등)
+        if (code in REQUEST_FORMAT_CODES) {
+          log.warn("${api.name}-400-$code", "TMAP ${api.label} 400($code). 요청 모양이 맞지 않아요. 경로 본문 방식(RouteBodyEncoding)과 칸을 확인해 주세요")
+          TmapResult.Unavailable(TmapFailure.BAD_REQUEST)
+        } else {
+          log.warn("${api.name}-400-$code", "TMAP ${api.label} 400($code)${if (onBadRequest == TmapResult.NoRoute) ". 길이 없다고 봐요" else ""}")
+          onBadRequest
+        }
       }
       status == 401 || status == 403 -> {
         keyRejected = true
@@ -284,6 +292,12 @@ class TmapClient(
     private const val ADDRESS_CELL = 0.0001
 
     private val WHITESPACE = Regex("\\s+")
+
+    /**
+     * 400 가운데 요청 모양이 틀렸다는 코드(1100 요청 데이터, 1101 JSON 본문, 9401 필수 칸 없음, 1006 좌표 모양, 1007 좌표계).
+     * 경로에서도 [TmapResult.NoRoute] 가 아니라 [TmapFailure.BAD_REQUEST] 로 돌려준다. 1009(좌표 범위)·2902·3002 같은 코드는 길이 없는 것으로 본다.
+     */
+    internal val REQUEST_FORMAT_CODES = setOf("1100", "1101", "9401", "1006", "1007")
 
     /**
      * 키가 비었으면 null 이다. 그때 앱은 TMAP 을 부르지 않고 지금까지의 방법(오프라인 색인, 서버, 직선 어림)만 쓴다.
