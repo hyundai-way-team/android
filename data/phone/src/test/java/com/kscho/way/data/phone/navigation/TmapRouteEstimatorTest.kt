@@ -1,6 +1,8 @@
 package com.kscho.way.data.phone.navigation
 
+import com.kscho.way.data.navigation.PickupTrack
 import com.kscho.way.data.phone.location.PhoneLocationSource
+import com.kscho.way.data.response.CarRouteResponse
 import com.kscho.way.data.tmap.RouteDetail
 import com.kscho.way.data.tmap.TmapFailure
 import com.kscho.way.data.tmap.TmapResult
@@ -148,6 +150,58 @@ class TmapRouteEstimatorTest {
 
     advanceTimeBy(3_000)
     assertEquals(2, calls)
-    assertEquals(120_000L, TmapRouteEstimator(routes, CountingEstimator()).refreshMillis)
   }
+
+  @Test
+  fun refreshInterval_followsWhereTheLastAnswerCameFrom() = runTest {
+    var answer: TmapResult<TmapRoute> = TmapResult.Found(totals)
+    val estimator = TmapRouteEstimator(FakeRoutes { answer }, ServerRouteEstimator({ _, _ -> CarRouteResponse(3_000, 600, CarRouteResponse.OSRM) }))
+
+    estimator.estimate(car, pickup)
+    assertEquals(TmapRouteEstimator.REFRESH_MILLIS, estimator.refreshMillis)
+
+    answer = TmapResult.Unavailable(TmapFailure.BAD_KEY)
+    estimator.estimate(car, pickup)
+    assertEquals(ServerRouteEstimator.REFRESH_MILLIS, estimator.refreshMillis)
+
+    answer = TmapResult.Found(totals)
+    estimator.estimate(car, pickup)
+    assertEquals(TmapRouteEstimator.REFRESH_MILLIS, estimator.refreshMillis)
+  }
+
+  @Test
+  fun whileTmapCannotAnswer_theServerIsAskedEveryMinute_asWithoutAKey() = runTest {
+    var serverCalls = 0
+    val server =
+      ServerRouteEstimator({ _, _ ->
+        serverCalls++
+        CarRouteResponse(3_000, 600, CarRouteResponse.OSRM)
+      })
+    val routes = FakeRoutes { TmapResult.Unavailable(TmapFailure.QUOTA) }
+    val navigator = PhoneNavigator(fixedLocation(), TmapRouteEstimator(routes, server), noHandoff(), backgroundScope, clock = { testScheduler.currentTime })
+
+    navigator.startGuidance(pickup, "픽업 위치", "")
+    runCurrent()
+    assertEquals(1, serverCalls)
+
+    advanceTimeBy(ServerRouteEstimator.REFRESH_MILLIS + PickupTrack.POLL_MILLIS)
+    assertEquals(2, serverCalls)
+    advanceTimeBy(ServerRouteEstimator.REFRESH_MILLIS)
+    assertEquals(3, serverCalls)
+    assertEquals(3, routes.asked.size)
+  }
+
+  private fun fixedLocation() =
+    object : PhoneLocationSource {
+      override var last: LatLng? = car
+
+      override suspend fun current(): LatLng? = car
+    }
+
+  private fun noHandoff() =
+    object : NavigationHandoff {
+      override fun navigateTo(destination: LatLng, name: String) = true
+
+      override fun openMaps() = true
+    }
 }
