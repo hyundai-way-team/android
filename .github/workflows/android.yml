@@ -1,4 +1,4 @@
-# 모든 Gradle 모듈의 단위 테스트(:server 포함)와 디버그 APK.
+# 모든 Gradle 모듈의 단위 테스트와 디버그 APK.
 # 모듈 이름을 적지 않고 `test`·`assembleDebug` 를 불러서 새 모듈도 따로 손대지 않고 함께 실행된다.
 name: android
 
@@ -6,16 +6,12 @@ on:
   pull_request:
     branches: [develop, main]
     paths-ignore: &ignored
-      - 'ios/**'
-      - 'deploy/**'
       - 'docs/**'
       - 'tools/**'
       - 'apk/**'
       - '**/*.md'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/PULL_REQUEST_TEMPLATE.md'
-      - '.github/workflows/ios.yml'
-      - '.github/workflows/server.yml'
   push:
     branches: [develop, main]
     paths-ignore: *ignored
@@ -45,7 +41,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # basic 은 MIT 라이선스 캐시(Gradle User Home)다. server.yml 과 캐시 키가 같아서 캐시를 저장하는 쪽은 여기 하나로 둔다
+      # basic 은 MIT 라이선스 캐시(Gradle User Home)다. develop·main 에서만 저장하고 PR 은 읽기만 한다
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic

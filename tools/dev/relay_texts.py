@@ -4,7 +4,6 @@
 
 에뮬레이터엔 블루투스로 연결된 휴대폰이 없어 Pleos 문자가 나가지 않는다. 앱은 보낼 문자를 로그(WayText)에 남기므로
 (WayConfig.TEXTS_VIA_PLEOS = false 면 보내기 화면 없이 로그만), 그 로그를 읽어 같은 문구를 메시지 앱으로 보낸다.
-서버의 WAY_DEV_SMS_TO(로컬 서버 시연)와 같은 일을 운영 서버 시연에서 한다.
 
   WAY_DEV_SMS_TO=<받을 번호> python3 tools/dev/relay_texts.py        (iMessage)
   WAY_DEV_SMS_TO=<받을 번호> WAY_DEV_SMS_VIA=sms python3 tools/dev/relay_texts.py   (아이폰 '문자 메시지 전달')
