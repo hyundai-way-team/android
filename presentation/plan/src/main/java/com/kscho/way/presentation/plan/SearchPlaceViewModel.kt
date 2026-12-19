@@ -48,6 +48,7 @@ class SearchPlaceViewModel @Inject constructor(
 ) {
   private val query = MutableStateFlow(currentState.query)
   private var zonesJob: Job? = null
+  private var loading: Job? = null
 
   init {
     query
@@ -59,12 +60,15 @@ class SearchPlaceViewModel @Inject constructor(
   }
 
   fun load() {
-    viewModelScope.launch {
-      val place = draft.place.value
-      val here = place?.location ?: runCatching { getCarLocation() }.getOrNull() ?: return@launch
-      updateState { copy(here = here) }
-      if (place != null) loadZones(place.location)
-    }
+    loading?.cancel()
+    loading =
+      viewModelScope.launch {
+        val place = draft.place.value
+        // 고른 장소가 없으면 차 위치를 알 때까지 다시 묻는다. 모르는 동안 지도 자리는 빈 배경이다
+        val here = place?.location ?: getCarLocation.await()
+        updateState { copy(here = here) }
+        if (place != null) loadZones(place.location)
+      }
   }
 
   fun changeQuery(value: String) {

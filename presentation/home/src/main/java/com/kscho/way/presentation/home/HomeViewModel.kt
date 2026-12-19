@@ -11,6 +11,7 @@ import com.kscho.way.presentation.component.base.UiEvent
 import com.kscho.way.presentation.component.base.UiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 data class HomeUiState(
@@ -30,12 +31,19 @@ class HomeViewModel @Inject constructor(
   private val getCarLocation: GetCarLocationUseCase,
   private val draft: PickupDraft,
 ) : BaseViewModel<HomeUiState, HomeEvent>(HomeUiState()) {
+  private var locating: Job? = null
+
   fun refresh() {
     viewModelScope.launch {
       runCatching { getRecentPickups(limit = RECENT_LIMIT) }.onSuccess { recent -> updateState { copy(recent = recent) } }
-      val here = runCatching { getCarLocation() }.getOrNull() ?: return@launch
-      updateState { copy(here = here) }
     }
+    // 차 위치를 알 때까지 다시 묻는다. 모르는 동안 지도 자리는 빈 배경이다
+    locating?.cancel()
+    locating =
+      viewModelScope.launch {
+        val here = getCarLocation.await()
+        updateState { copy(here = here) }
+      }
   }
 
   fun createPickup() {
