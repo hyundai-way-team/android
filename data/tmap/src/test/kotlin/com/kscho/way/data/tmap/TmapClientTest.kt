@@ -363,6 +363,18 @@ class TmapClientTest {
   }
 
   @Test
+  fun routeTotalsTooLargeToTrust_areAParseFailure_andAreNotKept() = runBlocking {
+    val absurd = """{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"totalDistance":1e19,"totalTime":300,"pointType":"S"}}]}"""
+    server.enqueue(MockResponse().setResponseCode(200).setBody(absurd))
+    answer(200, "car-route-full.json")
+    val tmap = client()
+
+    assertEquals(TmapResult.Unavailable(TmapFailure.PARSE), tmap.carRoute(car, pickup))
+    assertEquals(2_536, (tmap.carRoute(car, pickup) as TmapResult.Found).value.meters)
+    assertEquals(2, server.requestCount)
+  }
+
+  @Test
   fun slowAnswers_timeOut() = runBlocking {
     server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
     val quick = OkHttpClient.Builder().callTimeout(200, TimeUnit.MILLISECONDS).build()

@@ -16,6 +16,10 @@ import kotlinx.serialization.json.JsonPrimitive
 internal object TmapParser {
   private val json = Json { ignoreUnknownKeys = true }
 
+  /** 경로 합계로 받는 가장 큰 거리(5,000km 미만)와 시간(10일 미만). 넘으면 [route] 가 null 이다. */
+  const val MAX_TOTAL_METERS = 5_000_000.0
+  const val MAX_TOTAL_SECONDS = 864_000.0
+
   /** 경로를 안내하지 않는 turnType: 1~7 은 안내 없음, 200 은 출발지. */
   private val SILENT_TURNS = (1..7).toSet() + 200
 
@@ -31,7 +35,8 @@ internal object TmapParser {
     val summary = properties.firstOrNull { it.text("pointType") in START_POINTS } ?: properties.firstOrNull() ?: return null
     val meters = summary.number("totalDistance") ?: return null
     val seconds = summary.number("totalTime") ?: return null
-    if (meters < 0 || seconds < 0) return null
+    // 무한대는 number 가 이미 뺀다. 지나치게 큰 합계도 읽기 실패로 보고 다음 방법으로 넘어간다(roundToInt 가 Int 끝값으로 잘라 엉뚱한 남은 시간을 내지 않게)
+    if (meters < 0 || meters >= MAX_TOTAL_METERS || seconds < 0 || seconds >= MAX_TOTAL_SECONDS) return null
 
     val path = ArrayList<LatLng>()
     val turns = ArrayList<TmapTurn>()

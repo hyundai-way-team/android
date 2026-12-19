@@ -86,6 +86,42 @@ class TmapParserTest {
   }
 
   @Test
+  fun route_totalsThatAreNotFiniteOrTooLarge_areNull_soTheCallerFallsBack() {
+    for (totals in
+      listOf(
+        """"totalDistance":"Infinity","totalTime":300""",
+        """"totalDistance":1200,"totalTime":"inf"""",
+        """"totalDistance":"1e400","totalTime":300""",
+        """"totalDistance":"NaN","totalTime":300""",
+        """"totalDistance":1e19,"totalTime":300""",
+        """"totalDistance":1200,"totalTime":1e17""",
+        """"totalDistance":5000000,"totalTime":300""",
+        """"totalDistance":1200,"totalTime":864000""",
+      )) {
+      val body = """{"type":"FeatureCollection","features":[{"type":"Feature","properties":{$totals,"pointType":"S"}}]}"""
+      assertNull(totals, TmapParser.route(body))
+    }
+    val longest = """{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"totalDistance":"4999999","totalTime":863999,"pointType":"S"}}]}"""
+    assertEquals(TmapRoute(4_999_999, 863_999, emptyList(), emptyList()), TmapParser.route(longest))
+  }
+
+  @Test
+  fun route_coordinatesThatAreNotFiniteOrOutOfRange_areDropped() {
+    val body =
+      """
+      {"type":"FeatureCollection","features":[
+        {"type":"Feature","geometry":{"type":"Point","coordinates":[126.9,37.5]},"properties":{"totalDistance":1200,"totalTime":300,"pointType":"S","turnType":200}},
+        {"type":"Feature","geometry":{"type":"LineString","coordinates":[[126.9,37.5],["Infinity","37.5"],[126.91,"nan"],[200.0,37.5],[126.91,37.51]]}},
+        {"type":"Feature","geometry":{"type":"Point","coordinates":["inf",37.51]},"properties":{"turnType":13}},
+        {"type":"Feature","geometry":{"type":"Point","coordinates":[126.91,37.51]},"properties":{"turnType":201}}
+      ]}
+      """
+    val route = TmapParser.route(body)!!
+    assertEquals(listOf(LatLng(37.5, 126.9), LatLng(37.51, 126.91)), route.path)
+    assertEquals(listOf(201), route.turns.map { it.turnType })
+  }
+
+  @Test
   fun route_dropsConsecutiveDuplicates_andSilentTurns() {
     val body =
       """
