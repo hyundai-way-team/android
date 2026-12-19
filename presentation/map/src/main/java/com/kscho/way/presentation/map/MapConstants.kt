@@ -27,5 +27,9 @@ fun tmapAttribution(routes: Boolean, places: Boolean): String? =
     else -> null
   }
 
-/** 지도 출처 뒤에 데이터 출처를 " · " 로 잇는다. */
-internal fun attributionText(data: String?): String = listOfNotNull(ATTRIBUTION, data?.trim()?.ifEmpty { null }).joinToString(" · ")
+/**
+ * 지도 그림의 출처([base]) 뒤에 데이터 출처를 " · " 로 잇는다. TMAP 지도는 SDK 가 지도 안에 로고를 그려 [base] 가 null 이고,
+ * 그때는 데이터 출처만 남는다. 둘 다 없으면 빈 글자라 [WayMap] 이 출처 칸을 그리지 않는다.
+ */
+internal fun attributionText(data: String?, base: String? = ATTRIBUTION): String =
+  listOfNotNull(base, data?.trim()?.ifEmpty { null }).joinToString(" · ")
