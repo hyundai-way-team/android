@@ -47,7 +47,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-data class AutoConfig(val serverUrl: String, val demo: Boolean, val tmapAppKey: String = "")
+/** [tmapBaseUrl] 은 디버그 빌드에서만 찬다(로컬 스텁). 비어 있으면 TMAP 을 부른다. */
+data class AutoConfig(val serverUrl: String, val demo: Boolean, val tmapAppKey: String = "", val tmapBaseUrl: String = "")
 
 class AutoGraph(private val app: Application, val config: AutoConfig) {
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

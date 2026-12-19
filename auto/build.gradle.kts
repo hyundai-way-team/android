@@ -1,23 +1,19 @@
-import java.util.Properties
-
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
 }
 
-val localProperties =
-  providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.map { text ->
-    Properties().apply { load(text.reader()) }
-  }
+apply(from = rootProject.file("gradle/way-properties.gradle.kts"))
 
-fun wayProperty(name: String): Provider<String> = providers.gradleProperty(name).orElse(localProperties.map { it.getProperty(name) ?: "" }).map { it.trim() }.filter { it.isNotEmpty() }
+val wayProperty: (String) -> Provider<String> by extra
+val javaString: (String) -> String by extra
 
 val serverUrl = wayProperty("way.serverUrl").getOrElse("https://way.posktop.duckdns.org")
 val demo = wayProperty("way.demo").map(String::toBoolean).getOrElse(false)
 val tmapAppKey = wayProperty("tmap.appKey").getOrElse("")
-
-fun javaString(text: String): String = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+// 디버그 빌드에서만 TMAP 대신 부를 주소(로컬 스텁 tools/tmap/stub_server.py). 릴리스는 늘 TMAP 이다
+val tmapBaseUrl = wayProperty("tmap.baseUrl").getOrElse("")
 
 android {
   namespace = "com.kscho.way.auto"
@@ -35,8 +31,12 @@ android {
   }
 
   buildTypes {
+    debug {
+      buildConfigField("String", "TMAP_BASE_URL", javaString(tmapBaseUrl))
+    }
     release {
       isMinifyEnabled = false
+      buildConfigField("String", "TMAP_BASE_URL", "\"\"")
     }
   }
 
@@ -86,6 +86,7 @@ androidComponents {
 
 dependencies {
   implementation(project(":data:phone"))
+  implementation(project(":data:tmap"))
 
   implementation(libs.androidx.car.app)
   implementation(libs.androidx.car.app.projected)
