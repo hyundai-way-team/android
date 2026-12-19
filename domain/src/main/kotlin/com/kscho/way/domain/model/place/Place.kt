@@ -24,6 +24,10 @@ data class LocationDescription(val title: String, val detail: String, val withou
   val fromTmap: Boolean
     get() = withoutTmap != null
 
+  /** 제목까지 TMAP 주소로 지었는지(앱 안 색인이 둘레에서 아무것도 찾지 못했을 때). 이 제목을 보이는 지도에는 TMAP 출처를 적는다. */
+  val titleFromTmap: Boolean
+    get() = withoutTmap != null && withoutTmap.title != title
+
   /** 디스크에 남길 문구. TMAP 주소를 섞었으면 앱 안 색인 문구다. */
   val durable: LocationDescription
     get() = withoutTmap ?: this

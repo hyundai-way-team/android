@@ -49,7 +49,7 @@ import com.kscho.way.presentation.drive.R
 import com.kscho.way.presentation.map.MapLine
 import com.kscho.way.presentation.map.MapPin
 import com.kscho.way.presentation.map.PinKind
-import com.kscho.way.presentation.map.TMAP_ATTRIBUTION
+import com.kscho.way.presentation.map.tmapAttribution
 import com.kscho.way.presentation.map.WayMap
 import kotlinx.coroutines.delay
 
@@ -120,7 +120,7 @@ fun DriveScreen(
         cameraPadding = if (driving) PaddingValues(start = covered) else PaddingValues(),
         interactive = true,
         resumeFollowAfterMillis = RESUME_FOLLOW_MILLIS,
-        attribution = TMAP_ATTRIBUTION.takeIf { driving && car != null && s.plan.route.fromTmap },
+        attribution = tmapAttribution(routes = driving && car != null && s.plan.route.fromTmap, places = s.plan.pickupPoint.description.titleFromTmap),
         zones = if (s.isBoarded) emptyList() else zones,
         lines =
           buildList {

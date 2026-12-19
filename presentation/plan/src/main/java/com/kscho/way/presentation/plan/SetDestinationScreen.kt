@@ -40,7 +40,7 @@ import com.kscho.way.presentation.component.theme.WayTheme
 import com.kscho.way.presentation.component.theme.WayType
 import com.kscho.way.presentation.map.MapPin
 import com.kscho.way.presentation.map.PinKind
-import com.kscho.way.presentation.map.TMAP_ATTRIBUTION
+import com.kscho.way.presentation.map.tmapAttribution
 import com.kscho.way.presentation.map.WayMap
 
 @Composable
@@ -127,7 +127,7 @@ fun SetDestinationScreen(
           pins = if (dest != null) listOf(MapPin(dest.location, PinKind.PLACE, "목적지")) else listOf(MapPin(center, PinKind.PICKUP, "픽업 위치")),
           caption = if (dest != null) "지도 · 픽업 후 목적지" else "지도 · 픽업 위치",
           interactive = true,
-          attribution = TMAP_ATTRIBUTION.takeIf { dest?.fromTmap == true },
+          attribution = tmapAttribution(routes = false, places = dest?.fromTmap == true),
         )
       } else {
         Box(Modifier.fillMaxSize().background(WayColors.MapBg))

@@ -14,4 +14,14 @@ class PlaceTest {
     assertFalse(Place("osm:42", "신촌역", "서울 마포구 노고산동", at).fromTmap)
     assertFalse(Place("p1", "tmap 카페", "서울 마포구", at).fromTmap)
   }
+
+  @Test
+  fun titleFromTmap_onlyWhenTmapNamedThePin_notWhenItOnlyFilledTheSecondLine() {
+    val offline = LocationDescription("스타벅스 연세대점 앞", "신촌로 · 도로 북쪽 인도")
+    val unnamed = LocationDescription(LocationDescription.UNNAMED_TITLE, "")
+
+    assertFalse(offline.titleFromTmap)
+    assertFalse(LocationDescription("스타벅스 연세대점 앞", "마포구 신촌로 지하 90", withoutTmap = offline).titleFromTmap)
+    assertTrue(LocationDescription("신촌역(2호선) 앞", "마포구 신촌로 지하 90", withoutTmap = unnamed).titleFromTmap)
+  }
 }
