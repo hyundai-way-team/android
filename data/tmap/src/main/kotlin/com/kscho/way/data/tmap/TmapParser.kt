@@ -22,6 +22,7 @@ internal object TmapParser {
   /**
    * 경로 GeoJSON. 합계는 pointType 이 "S"(자동차) 또는 "SP"(보행자)인 점에 있다. totalValue=2 답에는 pointType 이 없어 첫 feature 를 본다.
    * 경로선은 LineString 좌표 [x(경도), y(위도)] 를 차례로 이어 붙이고, 바로 앞과 같은 점은 뺀다.
+   * 안내점의 도로 이름은 nextRoadName, name 순서로 보고, 둘 다 비었으면 바로 뒤 LineString 의 name(꺾어 들어갈 길)을 쓴다.
    */
   fun route(body: String): TmapRoute? {
     val features = parse(body)?.obj("features")?.let { it as? JsonArray } ?: return null
@@ -34,12 +35,19 @@ internal object TmapParser {
 
     val path = ArrayList<LatLng>()
     val turns = ArrayList<TmapTurn>()
+    // 도로 이름이 비어 바로 뒤 LineString 의 이름을 기다리는 안내점
+    var awaitingRoad = -1
     for (feature in items) {
       val geometry = feature.obj("geometry") as? JsonObject ?: continue
       val props = feature.obj("properties") as? JsonObject
       when (geometry.text("type")) {
-        "LineString" -> (geometry.obj("coordinates") as? JsonArray)?.forEach { point -> latLng(point)?.let { if (path.lastOrNull() != it) path += it } }
+        "LineString" -> {
+          (geometry.obj("coordinates") as? JsonArray)?.forEach { point -> latLng(point)?.let { if (path.lastOrNull() != it) path += it } }
+          if (awaitingRoad >= 0) props?.text("name")?.let { turns[awaitingRoad] = turns[awaitingRoad].copy(road = it) }
+          awaitingRoad = -1
+        }
         "Point" -> {
+          awaitingRoad = -1
           val at = latLng(geometry.obj("coordinates")) ?: continue
           if (path.isEmpty()) path += at
           if (props == null) continue
@@ -47,6 +55,7 @@ internal object TmapParser {
           if (turnType in SILENT_TURNS) continue
           val road = props.text("nextRoadName") ?: props.text("name") ?: ""
           turns += TmapTurn(at, path.lastIndex, turnType, turnKindOf(turnType), props.text("description") ?: "", road)
+          if (road.isEmpty()) awaitingRoad = turns.lastIndex
         }
       }
     }

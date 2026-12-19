@@ -103,6 +103,27 @@ class TmapParserTest {
   }
 
   @Test
+  fun route_turnWithoutARoadName_takesTheNameOfTheLineRightAfterIt() {
+    val body =
+      """
+      {"features":[
+        {"geometry":{"type":"Point","coordinates":[127.0,37.0]},"properties":{"totalDistance":300,"totalTime":60,"turnType":200,"pointType":"S"}},
+        {"geometry":{"type":"LineString","coordinates":[[127.0,37.0],[127.001,37.0]]},"properties":{"name":"을지로"}},
+        {"geometry":{"type":"Point","coordinates":[127.001,37.0]},"properties":{"turnType":12,"name":"","description":"좌회전"}},
+        {"geometry":{"type":"LineString","coordinates":[[127.001,37.0],[127.001,37.001]]},"properties":{"name":"세종대로"}},
+        {"geometry":{"type":"Point","coordinates":[127.001,37.001]},"properties":{"turnType":13,"description":"우회전"}},
+        {"geometry":{"type":"Point","coordinates":[127.001,37.001]},"properties":{"turnType":5,"description":"안내 없음"}},
+        {"geometry":{"type":"LineString","coordinates":[[127.001,37.001],[127.002,37.001]]},"properties":{"name":"종로"}},
+        {"geometry":{"type":"Point","coordinates":[127.002,37.001]},"properties":{"turnType":201,"description":"도착"}}
+      ]}
+      """
+    val route = TmapParser.route(body)!!
+    assertEquals(listOf(12, 13, 201), route.turns.map { it.turnType })
+    // 안내 없는 점(5)이 사이에 끼면 뒤 길 이름을 앞 안내점에 붙이지 않는다
+    assertEquals(listOf("세종대로", "", ""), route.turns.map { it.road })
+  }
+
+  @Test
   fun turnTypes_mapToTurnKinds() {
     val kinds = listOf(11, 12, 13, 14, 16, 17, 18, 19, 125, 201, 211).associateWith(::turnKindOf)
     assertEquals(
