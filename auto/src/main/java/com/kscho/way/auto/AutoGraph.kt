@@ -79,12 +79,12 @@ class AutoGraph(private val app: Application, val config: AutoConfig) {
 
   val messenger = PhoneMessenger(TextNotification(app), log = { Log.i("WayText", it) })
   val vehicles = PhoneVehicleProfileRepository(app, fallback = if (config.demo) PhoneVehicleProfileRepository.DEMO else null)
-  val prepared = PreparedPickupStore(File(app.filesDir, PREPARED_FILE))
+  val prepared = PreparedPickupStore(File(app.filesDir, PREPARED_FILE), clock)
   private val offlinePlaces = PlaceRepositoryImpl(open = { app.assets.open(PlaceIndexReader.ASSET_PATH) }, origin = { location.last })
   private val places = TmapPlaceRepository.wrap(offlinePlaces, tmapClient) { location.last }
   val history: PickupHistoryRepository =
     PickupHistoryRepositoryImpl(
-      PickupHistoryFileDataSource(File(app.filesDir, HISTORY_FILE), seed = { if (config.demo) FakeWorld.demoHistory(clock()) else emptyList() })
+      PickupHistoryFileDataSource(File(app.filesDir, HISTORY_FILE), seed = { if (config.demo) FakeWorld.demoHistory(clock()) else emptyList() }, clock = clock)
     )
 
   val coordinator =

@@ -21,6 +21,7 @@ import kotlinx.coroutines.coroutineScope
  *   더 짧은 검색어는 몫을 아끼려고 오프라인 색인으로 찾는다.
  * - 설명: 제목은 오프라인 문구("<장소> 앞", "<도로> 근처")를 그대로 두고, 둘째 줄을 TMAP 역지오코딩 주소로 바꾼다.
  *   오프라인 색인이 둘레에서 아무것도 찾지 못했을 때([LocationDescription.UNNAMED_TITLE])만 제목도 TMAP 주소로 바꾼다.
+ *   TMAP 주소를 섞은 설명에는 오프라인 문구를 [LocationDescription.withoutTmap] 으로 같이 둔다. 지난 픽업 기록에는 그 문구만 남는다.
  */
 class TmapPlaceRepository(
   private val client: TmapPlaces,
@@ -44,12 +45,16 @@ class TmapPlaceRepository(
     val offline = attempt { fallback.describe(location) }
     val address = tmap.await() ?: return@coroutineScope offline.getOrThrow()
     val known = offline.getOrNull()
-    if (known == null || known.title == LocationDescription.UNNAMED_TITLE) {
-      val title = titleOf(address)
-      LocationDescription(title ?: known?.title ?: LocationDescription.UNNAMED_TITLE, detailOf(address, buildingInTitle = title != null && address.buildingName != null) ?: known?.detail.orEmpty())
-    } else {
-      LocationDescription(known.title, detailOf(address, buildingInTitle = false) ?: known.detail)
-    }
+    val withoutTmap = known ?: LocationDescription(LocationDescription.UNNAMED_TITLE, "")
+    val mixed =
+      if (known == null || known.title == LocationDescription.UNNAMED_TITLE) {
+        val title = titleOf(address)
+        LocationDescription(title ?: withoutTmap.title, detailOf(address, buildingInTitle = title != null && address.buildingName != null) ?: withoutTmap.detail)
+      } else {
+        LocationDescription(known.title, detailOf(address, buildingInTitle = false) ?: known.detail)
+      }
+    // TMAP 주소에서 쓸 것이 없어 오프라인 문구와 같으면 오프라인 설명 그대로다
+    if (known != null && mixed == known) known else mixed.copy(withoutTmap = withoutTmap)
   }
 
   private fun placeOf(poi: TmapPoi): Place? {

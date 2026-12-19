@@ -12,6 +12,7 @@ import com.kscho.way.domain.repository.place.PlaceRepository
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -175,22 +176,35 @@ class TmapPlaceRepositoryTest {
   fun describe_keepsTheOfflineTitle_andUsesTheTmapAddressLine() = runTest {
     tmap.address = TmapResult.Found(sinchonAddress)
 
-    assertEquals(LocationDescription("스타벅스 연세대점 앞", "마포구 신촌로 지하 90 · 신촌역(2호선)"), repo.describe(HERE))
+    val described = repo.describe(HERE)
+    assertEquals(LocationDescription("스타벅스 연세대점 앞", "마포구 신촌로 지하 90 · 신촌역(2호선)", withoutTmap = offline.description), described)
+    assertEquals(offline.description, described.durable)
     assertEquals(listOf(HERE), tmap.described)
   }
 
   @Test
   fun describe_whenTheIndexFindsNothing_takesTheTitleFromTmapToo() = runTest {
-    offline.description = LocationDescription(LocationDescription.UNNAMED_TITLE, "큰길에서 떨어진 곳 · 골목 안일 수 있어요")
+    val unnamed = LocationDescription(LocationDescription.UNNAMED_TITLE, "큰길에서 떨어진 곳 · 골목 안일 수 있어요")
+    offline.description = unnamed
 
     tmap.address = TmapResult.Found(sinchonAddress)
-    assertEquals(LocationDescription("신촌역(2호선) 앞", "마포구 신촌로 지하 90"), repo.describe(HERE))
+    assertEquals(LocationDescription("신촌역(2호선) 앞", "마포구 신촌로 지하 90", withoutTmap = unnamed), repo.describe(HERE))
 
     tmap.address = TmapResult.Found(sinchonAddress.copy(buildingName = null))
-    assertEquals(LocationDescription("신촌로 지하 90", "마포구 신촌로 지하 90"), repo.describe(LatLng(37.0, 127.0)))
+    assertEquals(LocationDescription("신촌로 지하 90", "마포구 신촌로 지하 90", withoutTmap = unnamed), repo.describe(LatLng(37.0, 127.0)))
 
     tmap.address = TmapResult.Found(sinchonAddress.copy(buildingName = null, roadName = null, buildingNumber = null))
-    assertEquals(LocationDescription("노고산동 57-1", "마포구 노고산동 57-1"), repo.describe(LatLng(37.1, 127.0)))
+    assertEquals(LocationDescription("노고산동 57-1", "마포구 노고산동 57-1", withoutTmap = unnamed), repo.describe(LatLng(37.1, 127.0)))
+    assertEquals(unnamed, repo.describe(LatLng(37.1, 127.0)).durable)
+  }
+
+  @Test
+  fun describe_withNothingUsableFromTmap_isTheOfflineDescription() = runTest {
+    tmap.address = TmapResult.Found(TmapAddress(full = "", city = null, district = null, town = null, legalDong = null, ri = null, bunji = null, roadName = null, buildingNumber = null, buildingName = null))
+
+    val described = repo.describe(HERE)
+    assertEquals(offline.description, described)
+    assertFalse(described.fromTmap)
   }
 
   @Test
@@ -207,7 +221,9 @@ class TmapPlaceRepositoryTest {
   fun describe_withABrokenIndex_usesTmapAlone_orFailsAsBefore() = runTest {
     offline.broken = IOException("색인 파일 없음")
     tmap.address = TmapResult.Found(sinchonAddress)
-    assertEquals(LocationDescription("신촌역(2호선) 앞", "마포구 신촌로 지하 90"), repo.describe(HERE))
+    val described = repo.describe(HERE)
+    assertEquals(LocationDescription("신촌역(2호선) 앞", "마포구 신촌로 지하 90"), described.copy(withoutTmap = null))
+    assertEquals(LocationDescription(LocationDescription.UNNAMED_TITLE, ""), described.durable)
 
     tmap.address = TmapResult.Unavailable(TmapFailure.NETWORK)
     try {

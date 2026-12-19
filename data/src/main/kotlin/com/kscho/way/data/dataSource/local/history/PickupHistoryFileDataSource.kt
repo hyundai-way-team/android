@@ -6,33 +6,44 @@ import com.kscho.way.domain.model.pickup.PickupPoint
 import com.kscho.way.domain.model.pickup.PickupRecord
 import com.kscho.way.domain.model.place.LocationDescription
 import com.kscho.way.domain.model.place.Place
+import com.kscho.way.domain.pickup.PickupRecords
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
+/**
+ * 지난 픽업 기록 파일. 읽을 때 픽업을 마친 지 24시간이 지난 기록의 TMAP 장소를 빼고([PickupRecords.withoutExpiredTmap]),
+ * 뺀 것이 있으면 파일도 그렇게 고쳐 쓴다(TMAP 약관: 받은 데이터를 저장한 뒤 24시간 넘게 쓰지 못함).
+ */
 class PickupHistoryFileDataSource(
   private val file: File,
   private val seed: () -> List<PickupRecord> = { emptyList() },
+  private val clock: () -> Long = System::currentTimeMillis,
 ) : PickupHistoryLocalDataSource {
   private val json = Json { ignoreUnknownKeys = true }
 
   override suspend fun load(): List<PickupRecord> =
     withContext(Dispatchers.IO) {
       if (!file.exists()) return@withContext seed()
-      runCatching { json.decodeFromString<List<StoredPickup>>(file.readText()).map { it.toDomain() } }.getOrDefault(emptyList())
+      val stored = runCatching { json.decodeFromString<List<StoredPickup>>(file.readText()).map { it.toDomain() } }.getOrDefault(emptyList())
+      val kept = PickupRecords.withoutExpiredTmap(stored, clock())
+      if (kept != stored) write(kept)
+      kept
     }
 
   override suspend fun save(records: List<PickupRecord>) {
-    withContext(Dispatchers.IO) {
-      file.parentFile?.mkdirs()
-      val tmp = File(file.path + TEMP_SUFFIX)
-      tmp.writeText(json.encodeToString(records.map { it.toStored() }))
-      if (!tmp.renameTo(file)) {
-        file.delete()
-        tmp.renameTo(file)
-      }
+    withContext(Dispatchers.IO) { write(records) }
+  }
+
+  private fun write(records: List<PickupRecord>) {
+    file.parentFile?.mkdirs()
+    val tmp = File(file.path + TEMP_SUFFIX)
+    tmp.writeText(json.encodeToString(records.map { it.toStored() }))
+    if (!tmp.renameTo(file)) {
+      file.delete()
+      tmp.renameTo(file)
     }
   }
 

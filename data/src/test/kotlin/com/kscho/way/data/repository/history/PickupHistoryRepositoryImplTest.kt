@@ -3,12 +3,16 @@ package com.kscho.way.data.repository.history
 import com.kscho.way.data.dataSource.local.history.PickupHistoryFileDataSource
 import com.kscho.way.data.fake.FakeWorld
 import com.kscho.way.domain.model.contact.Contact
+import com.kscho.way.domain.model.geo.LatLng
 import com.kscho.way.domain.model.pickup.PickupRecord
+import com.kscho.way.domain.model.place.Place
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -44,5 +48,25 @@ class PickupHistoryRepositoryImplTest {
     val record = demo().last().copy(passenger = Contact("c-jiho", "박지호", "01000009012"))
     history.save(record)
     assertEquals(listOf(record), history.recent(5))
+  }
+
+  @Test
+  fun tmapPlaces_areDroppedFromTheFile_aDayAfterThePickupEnded() = runTest {
+    val station = Place("tmap:1102539", "신촌역[2호선]", "서울 마포구 노고산동", LatLng(37.5552756, 126.9367251))
+    var clock = now
+    val history = PickupHistoryRepositoryImpl(PickupHistoryFileDataSource(file, clock = { clock }))
+    val record = demo().first().copy(id = "pk_tmap", place = station, endedAtMillis = now)
+    history.save(record)
+
+    clock = now + Place.TMAP_KEEP_MILLIS - 1
+    assertEquals(station, history.recent(5).single().place)
+    assertTrue(file.readText().contains("tmap:1102539"))
+
+    clock = now + Place.TMAP_KEEP_MILLIS
+    val kept = history.recent(5).single()
+    assertNull(kept.place)
+    assertEquals(record.pickupPoint, kept.pickupPoint)
+    assertFalse(file.readText().contains("tmap:"))
+    assertFalse(file.readText().contains("신촌역[2호선]"))
   }
 }

@@ -44,6 +44,7 @@ abstract class DataSourceModule {
       PickupHistoryFileDataSource(
         File(context.filesDir, HISTORY_FILE),
         seed = { if (WayConfig.DEMO_HISTORY) FakeWorld.demoHistory(clock.now()) else emptyList() },
+        clock = clock::now,
       )
   }
 }
