@@ -7,8 +7,12 @@ pluginManagement {
                 includeGroupByRegex("com\\.google.*")
             }
         }
-        mavenCentral()
+        maven {
+            name = "MavenCentralMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         gradlePluginPortal()
+        mavenCentral()
     }
 }
 dependencyResolutionManagement {
@@ -21,9 +25,20 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.google.*")
             }
         }
-        mavenCentral()
         maven {
-            url = uri("https://nexus-playground.pleos.ai/repository/maven-releases/")
+            name = "MavenCentralMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
+        mavenCentral()
+        exclusiveContent {
+            forRepository {
+                maven {
+                    url = uri("https://nexus-playground.pleos.ai/repository/maven-releases/")
+                }
+            }
+            filter {
+                includeGroupByRegex("ai\\.pleos.*")
+            }
         }
     }
 }
