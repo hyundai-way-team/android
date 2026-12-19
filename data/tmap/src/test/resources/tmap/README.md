@@ -31,4 +31,6 @@
 TMAP_APP_KEY=<앱 키> tools/tmap/record_fixtures.sh
 ```
 
-다시 받은 파일은 위 표의 출처를 `recorded <날짜>`로 고칩니다. 429 두 파일과 `error-400-2902.json`, `error-401-unauthorized.json`은 마음대로 만들 수 없어서 문서 본보기로 둡니다.
+다시 받은 파일은 위 표의 출처를 `recorded <날짜>`로 고치고, `TmapParserTest`에서 본보기 값(이름, 좌표, 거리)을 비교하는 곳을 새 값에 맞춥니다. 429 두 파일과 `error-400-2902.json`은 일부러 만들 수 없어서 문서 본보기로 둡니다.
+
+스크립트는 자동차 경로를 JSON 본문으로 먼저 묻고, 안 되면 form 으로 다시 물어 어느 쪽이 되는지 알려 줍니다. form 만 되면 `RouteBodyEncoding.DEFAULT`를 `FORM`으로 바꿉니다.
