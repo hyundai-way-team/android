@@ -15,6 +15,8 @@ val javaString: (String) -> String by extra
 val tmapAppKey = wayProperty("tmap.appKey").getOrElse("")
 // 디버그 빌드에서만 TMAP 대신 부를 주소(로컬 스텁 tools/tmap/stub_server.py). 릴리스는 늘 TMAP 이다
 val tmapBaseUrl = wayProperty("tmap.baseUrl").getOrElse("")
+// TMAP 지도 SDK 를 넣은 빌드인지. settings.gradle.kts 가 third_party/tmap 에 SDK 가 있고 way.tmapMapSdk 가 false 가 아닐 때만 모듈을 넣는다
+val tmapMapProject = findProject(":presentation:map-tmap")
 
 android {
     namespace = "com.kscho.way"
@@ -30,6 +32,7 @@ android {
           abiFilters += listOf("arm64-v8a", "x86_64")
         }
         buildConfigField("String", "TMAP_APP_KEY", javaString(tmapAppKey))
+        buildConfigField("boolean", "TMAP_MAP_SDK", (tmapMapProject != null).toString())
     }
 
     buildTypes {
@@ -106,6 +109,8 @@ dependencies {
   implementation(project(":data:tmap"))
   implementation(project(":presentation"))
   implementation(project(":presentation:component"))
+  implementation(project(":presentation:map"))
+  if (tmapMapProject != null) implementation(tmapMapProject)
   implementation(libs.retrofit)
   implementation(libs.okhttp)
   implementation(libs.kotlinx.coroutines.android)

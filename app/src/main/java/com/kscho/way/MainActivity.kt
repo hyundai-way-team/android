@@ -20,11 +20,18 @@ import androidx.core.content.ContextCompat
 import com.kscho.way.pickup.PickupService
 import com.kscho.way.presentation.MainNavigation
 import com.kscho.way.presentation.component.theme.WayTheme
+import com.kscho.way.presentation.map.LocalWayMapEngine
+import com.kscho.way.presentation.map.WayMapEngine
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.Optional
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
   private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+  /** 비어 있으면 앱 안 지도(MapLibre). TMAP 지도 SDK 와 앱 키가 있을 때만 찬다(di/MapModule) */
+  @Inject lateinit var mapEngine: Optional<WayMapEngine>
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -35,7 +42,7 @@ class MainActivity : ComponentActivity() {
         val width = LocalWindowInfo.current.containerSize.width
         val base = LocalDensity.current
         val density = if (width > 0) Density(width / DESIGN_WIDTH_DP, base.fontScale) else base
-        CompositionLocalProvider(LocalDensity provides density) {
+        CompositionLocalProvider(LocalDensity provides density, LocalWayMapEngine provides mapEngine.orElse(null)) {
           Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { MainNavigation(onPickupStarted = { PickupService.start(this) }) }
         }
       }
