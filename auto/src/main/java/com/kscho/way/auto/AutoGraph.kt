@@ -32,6 +32,9 @@ import com.kscho.way.data.repository.history.PickupHistoryRepositoryImpl
 import com.kscho.way.data.repository.pickup.PickupRepositoryImpl
 import com.kscho.way.data.repository.place.PlaceRepositoryImpl
 import com.kscho.way.data.repository.restriction.StopRestrictionRepositoryImpl
+import com.kscho.way.data.tmap.TmapClient
+import com.kscho.way.data.tmap.TmapHttp
+import com.kscho.way.data.tmap.place.TmapPlaceRepository
 import com.kscho.way.domain.gateway.Clock
 import com.kscho.way.domain.gateway.Navigator
 import com.kscho.way.domain.pickup.PickupCoordinator
@@ -66,10 +69,15 @@ class AutoGraph(private val app: Application, val config: AutoConfig) {
     if (config.demo) SimulatedNavigator(scope, clock) else PhoneNavigator(location, ServerRouteEstimator(api), handoff, scope, clock)
   val tmap = TmapLauncher(app, config.tmapAppKey)
 
+  /** TMAP REST. 키가 비었거나 시연 모드면 null 이고, 그때 장소 검색은 오프라인 색인만 쓴다. */
+  private val tmapClient: TmapClient? =
+    if (config.demo) null else TmapClient.createOrNull(config.tmapAppKey, config.tmapBaseUrl, TmapHttp.client(client), log = { Log.w("WayTmap", it) })
+
   val messenger = PhoneMessenger(TextNotification(app), log = { Log.i("WayText", it) })
   val vehicles = PhoneVehicleProfileRepository(app, fallback = if (config.demo) PhoneVehicleProfileRepository.DEMO else null)
   val prepared = PreparedPickupStore(File(app.filesDir, PREPARED_FILE))
-  private val places = PlaceRepositoryImpl(open = { app.assets.open(PlaceIndexReader.ASSET_PATH) }, origin = { location.last })
+  private val offlinePlaces = PlaceRepositoryImpl(open = { app.assets.open(PlaceIndexReader.ASSET_PATH) }, origin = { location.last })
+  private val places = TmapPlaceRepository.wrap(offlinePlaces, tmapClient) { location.last }
   val history: PickupHistoryRepository =
     PickupHistoryRepositoryImpl(
       PickupHistoryFileDataSource(File(app.filesDir, HISTORY_FILE), seed = { if (config.demo) FakeWorld.demoHistory(clock()) else emptyList() })
@@ -122,7 +130,7 @@ class AutoGraph(private val app: Application, val config: AutoConfig) {
       }
     }
     scope.launch { coordinator.state.map { it == null }.distinctUntilChanged().collect { ended -> if (ended) messenger.clear() } }
-    scope.launch { runCatching { places.warmUp() }.onFailure { Log.w("WayPlaces", "장소 색인을 읽지 못함", it) } }
+    scope.launch { runCatching { offlinePlaces.warmUp() }.onFailure { Log.w("WayPlaces", "장소 색인을 읽지 못함", it) } }
   }
 
   private companion object {
