@@ -2,7 +2,15 @@ package com.kscho.way.domain.model.place
 
 import com.kscho.way.domain.model.geo.LatLng
 
-data class Place(val id: String, val name: String, val address: String, val location: LatLng)
+data class Place(val id: String, val name: String, val address: String, val location: LatLng) {
+  /** TMAP POI 검색에서 온 장소. 이 장소를 지도에 그릴 때 TMAP 출처를 적는다. */
+  val fromTmap: Boolean
+    get() = id.startsWith(TMAP_ID_PREFIX)
+
+  companion object {
+    const val TMAP_ID_PREFIX = "tmap:"
+  }
+}
 
 data class LocationDescription(val title: String, val detail: String) {
   companion object {

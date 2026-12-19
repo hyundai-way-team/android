@@ -197,4 +197,17 @@ class PickupRulesTest {
     val late = PickupRules.reduce(stopped, PickupEvent.Nav(NavEvent.Turn(turn)), 3_000L).state
     assertEquals(null, late.nextTurn)
   }
+
+  @Test
+  fun rerouted_replacesThePathWhileDriving_only() {
+    val path = listOf(LatLng(37.55, 126.93), LatLng(37.552, 126.93), LatLng(37.552, 126.935))
+    val driving = PickupRules.reduce(start, PickupEvent.Nav(NavEvent.Rerouted(path)), 1_000L)
+    assertEquals(path, driving.state.plan.route.path)
+    assertEquals(start.plan.route.copy(path = path), driving.state.plan.route)
+    assertTrue(driving.effects.isEmpty())
+
+    assertEquals(start, PickupRules.reduce(start, PickupEvent.Nav(NavEvent.Rerouted(listOf(path.first()))), 1_000L).state)
+    val stopped = PickupRules.reduce(start, PickupEvent.Nav(NavEvent.Arrived(2_000L)), 2_000L).state
+    assertEquals(stopped, PickupRules.reduce(stopped, PickupEvent.Nav(NavEvent.Rerouted(path)), 3_000L).state)
+  }
 }

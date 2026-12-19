@@ -79,7 +79,7 @@ class TmapPlaceRepository(
   companion object {
     const val MIN_QUERY_LENGTH = 2
     const val RESULT_COUNT = 8
-    const val ID_PREFIX = "tmap:"
+    const val ID_PREFIX = Place.TMAP_ID_PREFIX
 
     /** [client] 가 없으면(키가 비었으면) [fallback] 을 그대로 돌려준다. */
     fun wrap(fallback: PlaceRepository, client: TmapPlaces?, origin: suspend () -> LatLng?): PlaceRepository =

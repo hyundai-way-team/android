@@ -41,6 +41,7 @@ object PickupRules {
           is NavEvent.Progress -> onProgress(state, nav, nowMillis)
           is NavEvent.Arrived -> onArrived(state, nav.atMillis)
           is NavEvent.Turn -> Transition(if (state.phase == PickupPhase.DRIVING) state.copy(nextTurn = nav.instruction) else state)
+          is NavEvent.Rerouted -> Transition(if (state.phase == PickupPhase.DRIVING && nav.path.size >= 2) state.withPath(nav) else state)
         }
       is PickupEvent.Passenger -> onPassenger(state, event.status, nowMillis)
       is PickupEvent.Boarded -> onBoarded(state, event, nowMillis)
@@ -120,4 +121,7 @@ object PickupRules {
       )
     return Transition(next, listOf(PickupEffect.Complete(outcome), PickupEffect.Announce(said)))
   }
+
+  /** 주행 화면은 plan.route.path 를 남은 길로 그리므로 새 경로선을 그 자리에 둔다. 거리와 시간은 Progress 가 바꾼다. */
+  private fun PickupState.withPath(nav: NavEvent.Rerouted): PickupState = copy(plan = plan.copy(route = plan.route.copy(path = nav.path)))
 }
