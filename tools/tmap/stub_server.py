@@ -15,7 +15,9 @@ android 와 ios 저장소에 같은 파일을 둔다.
   POST /tmap/routes, /tmap/routes/pedestrian  출발지와 도착지 사이를 직각으로 꺾는 길 몇 개로 만든 GeoJSON.
                                               꺾는 곳마다 turnType 12(좌)·13(우), 긴 구간 가운데 11(직진), 끝에 201(도착).
                                               totalValue=2 면 합계만 준다. 본문은 JSON 과 form 둘 다 받는다.
-  GET  /tmap/pois                             검색어에 '신촌'이 있으면 본보기(pois-sinchon.json), 나머지는 centerLat·centerLon 둘레에 만든 POI.
+  GET  /tmap/pois                             searchtypCd·radius 를 따른다. 중심과 반경(km)이 있으면 그 안에서(R 이면 가까운 순), 반경이 없거나 0 이면
+                                              전국(부산, 대구 등에 흩어 둔 POI). R 인데 중심이나 반경이 없으면 400(9401).
+                                              검색어에 '신촌'이 있으면 본보기(pois-sinchon.json)를 반경으로 거른다.
   GET  /tmap/geo/reversegeocoding             본보기(reverse-sinchon.json) 모양의 주소. 신촌역 둘레가 아니면 '스텁로' 주소를 만든다.
 
 appKey 헤더가 없으면 TMAP 과 같은 401 을, --key 를 줬는데 다르면 403 을 준다. --quota N 이면 N 번 답한 뒤 429 QUOTA_EXCEEDED 를 준다.
@@ -45,6 +47,14 @@ SINCHON = (37.5552756, 126.9367251)
 CAR_SPEED = 30 / 3.6  # 도심 30km/h
 WALK_SPEED = 4 / 3.6
 CAR_ROADS = ["세종대로", "을지로", "퇴계로", "청계천로", "종로", "남대문로"]
+# 반경 없이(전국) 찾을 때 장소를 흩어 두는 도시
+CITIES = [
+    ("부산", "동구", (35.1152, 129.0422)),
+    ("대구", "중구", (35.8714, 128.6014)),
+    ("광주", "동구", (35.1460, 126.9230)),
+    ("서울", "중구", CITY_HALL),
+    ("대전", "중구", (36.3251, 127.4213)),
+]
 
 # 본보기 폴더를 찾지 못했을 때 쓰는 작은 본보기
 FALLBACK_POIS = {
@@ -104,6 +114,13 @@ def number(value):
     except (TypeError, ValueError):
         return None
     return result if math.isfinite(result) else None
+
+
+def poi_point(poi):
+    lat, lon = number(poi.get("frontLat")), number(poi.get("frontLon"))
+    if not lat or not lon:
+        lat, lon = number(poi.get("noorLat")), number(poi.get("noorLon"))
+    return (lat or 0.0, lon or 0.0)
 
 
 def in_korea(lat, lng):
@@ -329,49 +346,70 @@ class Handler(BaseHTTPRequestHandler):
             return 400, error_body(400, "tmap", "9401", "searchKeyword 는 필수입니다."), "(검색어 없음)"
         count = int(number(query.get("count")) or 20)
         count = max(1, min(150, count))
+        order = (query.get("searchtypCd") or ["A"])[0].strip().upper() or "A"
+        center_lat, center_lon = number(query.get("centerLat")), number(query.get("centerLon"))
+        center = (center_lat, center_lon) if center_lat is not None and center_lon is not None else None
+        radius_km = number(query.get("radius")) or 0
+        if order == "R" and (center is None or radius_km <= 0):
+            return 400, error_body(400, "tmap", "9401", "searchtypCd=R 은 centerLat, centerLon, radius 가 필수입니다."), "(거리순인데 중심이나 반경 없음)"
+        # 반경이 0(전국)이면 중심을 줘도 좁히지 않는다. 앱이 반경을 빠뜨리면 먼 도시의 장소가 나와서 흉내 서버로도 드러난다
+        nearby = center is not None and radius_km > 0
+        how = ("거리순" if order == "R" else "정확도순") + (f" {radius_km:g}km 안" if nearby else " 전국")
         if "없는" in keyword:
-            return 204, None, "(답 없음)"
+            return 204, None, f"({how}, 답 없음)"
         if "신촌" in keyword:
             body = self.stub.fixture("pois-sinchon.json", FALLBACK_POIS)
             info = body["searchPoiInfo"]
-            info["pois"]["poi"] = info["pois"]["poi"][:count]
-            info["count"] = str(len(info["pois"]["poi"]))
-            return 200, body, f"(본보기 {info['count']}개)"
-        center_lat, center_lon = number(query.get("centerLat")), number(query.get("centerLon"))
-        center = (center_lat, center_lon) if center_lat is not None and center_lon is not None else CITY_HALL
+            found = info["pois"]["poi"]
+            if nearby:
+                found = [p for p in found if meters(center, poi_point(p)) <= radius_km * 1000]
+                if order == "R":
+                    found.sort(key=lambda p: meters(center, poi_point(p)))
+            found = found[:count]
+            if not found:
+                return 204, None, f"({how}, 반경 안에 본보기 없음)"
+            info["pois"]["poi"] = found
+            info["count"] = str(len(found))
+            return 200, body, f"({how}, 본보기 {info['count']}개)"
         pois = []
         for n in range(1, count + 1):
-            angle = math.radians(n * 137.5)
-            radius = 120 * math.sqrt(n)
-            p = offset(center, east=radius * math.cos(angle), north=radius * math.sin(angle))
+            if nearby:
+                # 중심에서 나선으로 벌어지며 반경을 넘지 않는다(거리순이면 이미 가까운 순서다)
+                distance = min(120 * math.sqrt(n), radius_km * 1000 * 0.9)
+                angle = math.radians(n * 137.5)
+                p = offset(center, east=distance * math.cos(angle), north=distance * math.sin(angle))
+                city, district = "서울", "중구"
+            else:
+                city, district, at = CITIES[(n - 1) % len(CITIES)]
+                p = offset(at, east=150 * n, north=-90 * n)
             front = offset(p, east=0, north=-12)
-            poi_id = str(9_000_000 + zlib.crc32(f"{keyword}:{n}".encode()) % 1_000_000)
+            poi_id = str(9_000_000 + zlib.crc32(f"{keyword}:{n}:{city}".encode()) % 1_000_000)
             pois.append(
                 {
                     "id": poi_id,
                     "pkey": poi_id + "01",
                     "navSeq": "1",
                     "collectionType": "poi",
-                    "name": f"{keyword} {n}호점",
+                    "name": f"{keyword} {n}호점" if nearby else f"{keyword} {city}{n}호점",
                     "telNo": "",
                     "frontLat": f"{front[0]:.8f}",
                     "frontLon": f"{front[1]:.8f}",
                     "noorLat": f"{p[0]:.8f}",
                     "noorLon": f"{p[1]:.8f}",
-                    "upperAddrName": "서울",
-                    "middleAddrName": "중구",
+                    "upperAddrName": city,
+                    "middleAddrName": district,
                     "lowerAddrName": "스텁동",
                     "detailAddrName": "",
                     "roadName": "스텁로",
                     "firstBuildNo": str(n * 10),
                     "secondBuildNo": "0",
-                    "radius": f"{meters(center, p) / 1000:.2f}",
+                    "radius": f"{meters(center, p) / 1000:.2f}" if center else "",
                     "rpFlag": "16",
-                    "newAddressList": {"newAddress": [{"fullAddressRoad": f"서울 중구 스텁로 {n * 10}"}]},
+                    "newAddressList": {"newAddress": [{"fullAddressRoad": f"{city} {district} 스텁로 {n * 10}"}]},
                 }
             )
         body = {"searchPoiInfo": {"totalCount": str(count), "count": str(count), "page": "1", "pois": {"poi": pois}}}
-        return 200, body, f"(만든 POI {count}개)"
+        return 200, body, f"({how}, 만든 POI {count}개)"
 
     def reverse(self, query):
         lat, lon = number(query.get("lat")), number(query.get("lon"))

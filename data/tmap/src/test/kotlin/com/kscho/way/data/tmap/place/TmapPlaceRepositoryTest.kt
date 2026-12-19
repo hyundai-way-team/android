@@ -20,6 +20,7 @@ import org.junit.Test
 class TmapPlaceRepositoryTest {
   private class FakeTmap : TmapPlaces {
     var pois: TmapResult<List<TmapPoi>> = TmapResult.Empty
+    var nationwide: TmapResult<List<TmapPoi>>? = null
     var address: TmapResult<TmapAddress> = TmapResult.Empty
     var crash: Exception? = null
     val searched = mutableListOf<Triple<String, LatLng?, Int>>()
@@ -28,7 +29,7 @@ class TmapPlaceRepositoryTest {
     override suspend fun searchPois(keyword: String, center: LatLng?, count: Int): TmapResult<List<TmapPoi>> {
       searched += Triple(keyword, center, count)
       crash?.let { throw it }
-      return pois
+      return if (center == null) nationwide ?: pois else pois
     }
 
     override suspend fun reverseGeocode(at: LatLng): TmapResult<TmapAddress> {
@@ -114,7 +115,28 @@ class TmapPlaceRepositoryTest {
       assertEquals("$result", listOf(OFFLINE_PLACE), repo.search("신촌역"))
       assertEquals("$result", listOf("신촌역"), offline.searched)
     }
-    assertEquals(notFound.size, tmap.searched.size)
+    // 둘레에서 빈 답(Empty)일 때만 전국에서 한 번 더 묻는다
+    assertEquals(notFound.size + 1, tmap.searched.size)
+  }
+
+  @Test
+  fun search_withNothingNearby_asksNationwideOnce() = runTest {
+    val far = station.copy(id = "3", name = "부산역", address = "부산 동구 초량동", front = LatLng(35.1152, 129.0422))
+    tmap.pois = TmapResult.Empty
+    tmap.nationwide = TmapResult.Found(listOf(far))
+
+    assertEquals(listOf(Place("tmap:3", "부산역", "부산 동구 초량동", LatLng(35.1152, 129.0422))), repo.search("부산역"))
+    assertEquals(listOf(Triple("부산역", HERE, 8), Triple("부산역", null, 8)), tmap.searched)
+    assertTrue(offline.searched.isEmpty())
+  }
+
+  @Test
+  fun search_whenTmapCannotAnswerNearby_doesNotAskNationwide() = runTest {
+    tmap.pois = TmapResult.Unavailable(TmapFailure.QUOTA)
+    tmap.nationwide = TmapResult.Found(listOf(station))
+
+    assertEquals(listOf(OFFLINE_PLACE), repo.search("신촌역"))
+    assertEquals(listOf(Triple("신촌역", HERE, 8)), tmap.searched)
   }
 
   @Test

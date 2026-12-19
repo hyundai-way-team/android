@@ -2,6 +2,7 @@ package com.kscho.way.data.tmap
 
 import com.kscho.way.data.tmap.route.TmapRouteNavigator
 import com.kscho.way.domain.gateway.Navigator
+import com.kscho.way.domain.model.geo.Geo
 import com.kscho.way.domain.model.geo.LatLng
 import com.kscho.way.domain.model.route.NavEvent
 import com.kscho.way.domain.model.route.RoutePreview
@@ -25,7 +26,7 @@ import org.junit.Test
 /**
  * 실제 TMAP(또는 로컬 스텁)에 묻는 시험. CI 와 평소 `./gradlew test` 에서는 건너뛴다.
  * TMAP_LIVE=1 과 TMAP_APP_KEY 가 있어야 돌고, TMAP_BASE_URL 을 주면 그 주소(tools/tmap/stub_server.py 등)를 부른다.
- * 실제 TMAP 에 물으면 경로안내 4번, POI 검색 1번, 지오코딩 1번을 쓴다.
+ * 실제 TMAP 에 물으면 경로안내 4번, POI 검색 4번, 지오코딩 1번을 쓴다.
  *
  * ```
  * TMAP_LIVE=1 TMAP_APP_KEY=<키> ./gradlew :data:tmap:test --tests '*TmapLiveTest' --rerun
@@ -45,9 +46,9 @@ class TmapLiveTest {
     assumeTrue("TMAP_LIVE=1 과 TMAP_APP_KEY 가 있을 때만 돌아요", System.getenv("TMAP_LIVE") == "1" && key.isNotEmpty())
   }
 
-  private fun client(routeBody: RouteBodyEncoding = RouteBodyEncoding.DEFAULT): TmapClient {
+  private fun client(routeBody: RouteBodyEncoding = RouteBodyEncoding.DEFAULT, poiOrder: PoiSearchOrder = PoiSearchOrder.DEFAULT): TmapClient {
     val url = baseUrl.ifBlank { TmapClient.DEFAULT_BASE_URL }
-    return TmapClient(key, baseUrl = url, routeBody = routeBody, log = { println("[TMAP] $it") })
+    return TmapClient(key, baseUrl = url, routeBody = routeBody, log = { println("[TMAP] $it") }, poiOrder = poiOrder)
   }
 
   @Test
@@ -114,6 +115,26 @@ class TmapLiveTest {
     val pois = (result as TmapResult.Found).value
     assertTrue(pois.any { it.name.contains("신촌") })
     assertTrue(pois.all { it.location != null })
+  }
+
+  /**
+   * 체인 이름은 전국에 많아서 반경을 빠뜨리면 먼 곳이 나온다. 기본 순서([PoiSearchOrder.DEFAULT])는 반경 안의 장소만 줘야 한다.
+   * 다른 순서와 전국 검색의 결과도 찍어 두어, 실제 키로 어느 순서가 나은지 비교한다(POI 검색 3번).
+   */
+  @Test
+  fun pois_aroundTheCentre_stayWithinTheRadius_forAChainName() = runBlocking {
+    val reach = TmapClient.POI_RADIUS_KM * 1_000.0 * 1.1
+    for (order in PoiSearchOrder.entries) {
+      val result = client(poiOrder = order).searchPois("스타벅스", sinchon)
+      val pois = (result as? TmapResult.Found)?.value.orEmpty()
+      val farthest = pois.mapNotNull { it.location }.maxOfOrNull { Geo.distanceMeters(sinchon, it) } ?: 0.0
+      println("[TMAP] POI 스타벅스 $order 반경 ${TmapClient.POI_RADIUS_KM}km → ${result.summary()}, 가장 먼 곳 ${farthest.toInt()}m")
+      if (order == PoiSearchOrder.DEFAULT) {
+        assertTrue("기본 순서($order)로 둘레의 장소를 받아야 해요: $result", pois.isNotEmpty())
+        assertTrue("반경 밖 장소가 나왔어요: ${farthest.toInt()}m", farthest <= reach)
+      }
+    }
+    println("[TMAP] POI 스타벅스 전국 정확도순 → ${client().searchPois("스타벅스", null).summary()}")
   }
 
   @Test

@@ -129,7 +129,7 @@ class TmapClientTest {
   }
 
   @Test
-  fun searchPois_asksByAccuracy_aroundTheCentre() = runBlocking {
+  fun searchPois_withACentre_asksByDistance_withinTheRadius() = runBlocking {
     answer(200, "pois-sinchon.json")
 
     val pois = client().searchPois("  신촌역 ", sinchon)
@@ -146,9 +146,10 @@ class TmapClientTest {
         "version" to "1",
         "searchKeyword" to "신촌역",
         "searchType" to "all",
-        "searchtypCd" to "A",
+        "searchtypCd" to "R",
         "centerLat" to "37.5567000",
         "centerLon" to "126.9420000",
+        "radius" to "10",
         "page" to "1",
         "count" to "8",
         "reqCoordType" to "WGS84GEO",
@@ -169,8 +170,22 @@ class TmapClientTest {
     val url = request().requestUrl!!
     assertNull(url.queryParameter("centerLat"))
     assertNull(url.queryParameter("centerLon"))
+    assertNull(url.queryParameter("radius"))
+    assertEquals("A", url.queryParameter("searchtypCd"))
     assertEquals("150", url.queryParameter("count"))
     assertEquals(1, server.requestCount)
+  }
+
+  @Test
+  fun searchPois_byAccuracy_stillSendsTheRadius() = runBlocking {
+    answer(200, "pois-sinchon.json")
+
+    TmapClient(KEY, TmapHttp.client(), server.url("/").toString(), clock = { now }, poiOrder = PoiSearchOrder.ACCURACY).searchPois("신촌역", sinchon)
+
+    val url = request().requestUrl!!
+    assertEquals("A", url.queryParameter("searchtypCd"))
+    assertEquals("10", url.queryParameter("radius"))
+    assertEquals("37.5567000", url.queryParameter("centerLat"))
   }
 
   @Test

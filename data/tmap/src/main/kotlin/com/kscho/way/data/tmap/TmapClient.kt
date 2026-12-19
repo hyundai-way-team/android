@@ -16,6 +16,7 @@ import okhttp3.Request
 
 /** 장소 검색과 역지오코딩. [TmapClient] 가 구현하고, 시험에서는 가짜로 바꾼다. */
 interface TmapPlaces {
+  /** [center] 가 있으면 그 둘레 [TmapClient.POI_RADIUS_KM] km 안에서, 없으면 전국에서 정확도순으로 찾는다. */
   suspend fun searchPois(keyword: String, center: LatLng?, count: Int = TmapClient.POI_COUNT): TmapResult<List<TmapPoi>>
 
   suspend fun reverseGeocode(at: LatLng): TmapResult<TmapAddress>
@@ -48,6 +49,7 @@ class TmapClient(
   private val routeBody: RouteBodyEncoding = RouteBodyEncoding.DEFAULT,
   log: (String) -> Unit = {},
   private val parseContext: CoroutineContext = Dispatchers.Default,
+  private val poiOrder: PoiSearchOrder = PoiSearchOrder.DEFAULT,
 ) : TmapPlaces, TmapRoutes {
   private enum class Api(val label: String) {
     ROUTES("경로"),
@@ -127,10 +129,11 @@ class TmapClient(
     val query = buildList {
       add("searchKeyword" to text)
       add("searchType" to "all")
-      add("searchtypCd" to "A")
+      add("searchtypCd" to if (center != null) poiOrder.code else PoiSearchOrder.ACCURACY.code)
       if (center != null) {
         add("centerLat" to coordinate(center.latitude))
         add("centerLon" to coordinate(center.longitude))
+        add("radius" to POI_RADIUS_KM.toString())
       }
       add("page" to "1")
       add("count" to size.toString())
@@ -268,6 +271,9 @@ class TmapClient(
   companion object {
     const val DEFAULT_BASE_URL = "https://apis.openapi.sk.com"
     const val POI_COUNT = 8
+
+    /** 검색 중심 둘레에서 찾는 반경(km). TMAP 은 1~33 을 받고 0 은 전국이다. */
+    const val POI_RADIUS_KM = 10
     const val MAX_POI_COUNT = 150
     const val ROUTE_CACHE_MILLIS = 60_000L
     const val PLACE_CACHE_MILLIS = 10 * 60_000L

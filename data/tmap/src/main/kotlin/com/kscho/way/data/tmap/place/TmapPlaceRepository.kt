@@ -16,7 +16,8 @@ import kotlinx.coroutines.coroutineScope
 /**
  * TMAP 을 먼저 보는 장소 저장소. TMAP 이 답하지 못하면(빈 답, 몫 소진, 키 오류, 연결 실패, 시간 초과) [fallback](오프라인 색인)으로 답한다.
  *
- * - 검색: 공백을 뺀 [MIN_QUERY_LENGTH] 글자 이상일 때만 TMAP POI 를 [RESULT_COUNT] 개, [origin] 을 중심으로 찾는다.
+ * - 검색: 공백을 뺀 [MIN_QUERY_LENGTH] 글자 이상일 때만 TMAP POI 를 [RESULT_COUNT] 개, [origin] 둘레
+ *   ([com.kscho.way.data.tmap.TmapClient.POI_RADIUS_KM] km)에서 찾는다. 둘레에 맞는 곳이 없으면(먼 목적지 등) 전국에서 정확도순으로 한 번 더 찾는다.
  *   더 짧은 검색어는 몫을 아끼려고 오프라인 색인으로 찾는다.
  * - 설명: 제목은 오프라인 문구("<장소> 앞", "<도로> 근처")를 그대로 두고, 둘째 줄을 TMAP 역지오코딩 주소로 바꾼다.
  *   오프라인 색인이 둘레에서 아무것도 찾지 못했을 때([LocationDescription.UNNAMED_TITLE])만 제목도 TMAP 주소로 바꾼다.
@@ -29,10 +30,14 @@ class TmapPlaceRepository(
   override suspend fun search(query: String): List<Place> {
     if (query.count { !it.isWhitespace() } < MIN_QUERY_LENGTH) return fallback.search(query)
     val center = attempt { origin() }.getOrNull()
-    val found = attempt { client.searchPois(query, center, RESULT_COUNT) }.getOrNull()?.valueOrNull()
-    val places = found?.mapNotNull(::placeOf).orEmpty()
+    val near = pois(query, center)
+    // 둘레에서 TMAP 이 답했는데 맞는 곳이 없을 때만 전국에서 묻는다. 몫 소진이나 연결 실패면 다시 묻지 않고 오프라인 색인으로 간다
+    val found = if (center != null && near == TmapResult.Empty) pois(query, null) else near
+    val places = found?.valueOrNull()?.mapNotNull(::placeOf).orEmpty()
     return places.ifEmpty { fallback.search(query) }
   }
+
+  private suspend fun pois(query: String, center: LatLng?): TmapResult<List<TmapPoi>>? = attempt { client.searchPois(query, center, RESULT_COUNT) }.getOrNull()
 
   override suspend fun describe(location: LatLng): LocationDescription = coroutineScope {
     val tmap = async { attempt { client.reverseGeocode(location) }.getOrNull()?.valueOrNull() }

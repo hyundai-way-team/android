@@ -56,6 +56,23 @@ enum class RouteBodyEncoding {
   }
 }
 
+/**
+ * 검색 중심이 있을 때 POI 를 고르는 순서. 중심만 주고 반경(radius)을 주지 않으면 반경이 0(전국)이라 먼 곳이 나올 수 있어서 늘 반경을 함께 준다.
+ * 문서상 거리순(searchtypCd=R)은 centerLat·centerLon·radius 가 필수다. 정확도순(A)에 반경을 주면 그 안으로 좁히는지는 실제 키로 확인하지 못했다.
+ * 실제 키로 확인한 뒤 바꿀 곳은 [DEFAULT] 한 곳이다(TmapLiveTest 가 두 순서를 다 찍는다). 중심이 없으면 늘 전국 정확도순이다.
+ */
+enum class PoiSearchOrder(internal val code: String) {
+  /** 반경 안에서 가까운 순(searchtypCd=R). */
+  DISTANCE("R"),
+
+  /** 반경을 주고 정확도순(searchtypCd=A). */
+  ACCURACY("A");
+
+  companion object {
+    val DEFAULT = DISTANCE
+  }
+}
+
 /** 경로 요청 칸 하나. [number] 면 JSON 에 숫자로, 아니면 문자열로 싣는다. form 에는 둘 다 글자로 싣는다. */
 internal class RouteField(val name: String, val value: String, val number: Boolean = false) {
   companion object {

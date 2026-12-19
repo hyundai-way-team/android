@@ -107,10 +107,10 @@ else
 fi
 keep pedestrian-route.json "$status" 200
 
-# 4. POI 검색(앱과 같은 물음, 본보기를 작게 두려고 3개만)
+# 4. POI 검색(앱과 같은 물음: 중심 둘레 10km 거리순, 본보기를 작게 두려고 3개만)
 status="$(fetch pois-sinchon.json -G "$base/tmap/pois" -H @<(key_header) \
-  --data-urlencode version=1 --data-urlencode searchKeyword=신촌역 --data-urlencode searchType=all --data-urlencode searchtypCd=A \
-  --data-urlencode centerLat=37.5567000 --data-urlencode centerLon=126.9420000 --data-urlencode page=1 --data-urlencode count=3 \
+  --data-urlencode version=1 --data-urlencode searchKeyword=신촌역 --data-urlencode searchType=all --data-urlencode searchtypCd=R \
+  --data-urlencode centerLat=37.5567000 --data-urlencode centerLon=126.9420000 --data-urlencode radius=10 --data-urlencode page=1 --data-urlencode count=3 \
   --data-urlencode reqCoordType=WGS84GEO --data-urlencode resCoordType=WGS84GEO)"
 keep pois-sinchon.json "$status" 200
 
