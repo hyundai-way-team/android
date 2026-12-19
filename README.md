@@ -340,17 +340,21 @@ TMAP 키가 없어도 모든 기능이 돌아갑니다. 남은 시간은 서버�
 
 - **Android 웹 푸시:** 동승자 웹의 대기 화면과 곧 도착 화면에 "도착 알림 받기" 버튼이 있습니다. 누르고 알림을 허용하면 차가 곧 도착할 때, 도착했을 때, 도착 예정 시간이 바뀌었을 때 브라우저를 닫아 두어도 알림이 옵니다. 서버가 JDK만으로 RFC 8291(aes128gcm) 암호화와 VAPID(RFC 8292) 서명을 해서 푸시 서비스에 보냅니다. 같은 소식은 픽업 상태가 실제로 바뀐 순간 한 번만 보냅니다. 구독은 서버 메모리에 링크마다 3개까지 두고, 타거나 픽업이 끝나거나 12시간 정리 때, 또는 푸시 서비스가 404·410으로 답하면 지웁니다. 구독 주소는 알려진 푸시 서비스(FCM, Mozilla, Windows, Apple)만 받습니다. 링크 토큰은 푸시 서비스가 읽을 수 있는 `Topic` 머리글에 넣지 않고 `status`로 고정합니다. 키가 없으면 버튼을 숨깁니다. iPhone Safari는 홈 화면에 추가한 웹 앱만 웹 푸시를 받아서, iPhone 동승자에게는 App Clip을 씁니다.
 - **iPhone App Clip(`WayClip`):** 링크를 누르면 설치 없이 동승자 화면(지도, 남은 거리와 시간, 차량, 픽업 위치, 대기 타이머)이 뜹니다. App Clip은 뒤에서 일할 수 없어서 화면이 앞에 있을 때만 실시간 연결을 열고, 곧 도착이나 도착으로 바뀌는 순간 지역 알림을 띄웁니다. Info.plist의 `NSAppClipRequestEphemeralUserNotification` 덕분에 8시간 동안은 묻지 않고 알림을 받습니다. 열면 운전자 화면에 "링크 확인"이 뜨고(`POST /api/p/{token}/open`), 알림이나 앱 전환기로 다시 열면 주소 없이 뜨므로 마지막 링크를 12시간 기억합니다. 앱을 깔면 링크가 App Clip 대신 앱으로 오기 때문에 WAY 앱도 같은 화면을 시트로 엽니다(App Review 2.5.16). 화면과 서버 연결은 WayKit `WayPassenger`·`WayPassengerUI`에 있고 App Clip과 앱이 함께 씁니다. 동승자 화면 상태 JSON 본보기(`ios/WayKit/Tests/WayPassengerTests/Fixtures`)는 서버 시험이 서버 응답과 같은지 보고, Swift 시험이 같은 파일을 읽습니다.
+- **iPhone 백그라운드 알림(APNs):** App Clip은 열릴 때마다 APNs 기기 토큰을 받아 `POST /api/p/{token}/apns`로 서버에 등록합니다. 서버는 곧 도착, 도착, 도착 예정 시간 변경 때 웹 푸시와 같은 문구를 APNs로도 보내서, App Clip이 뒤에 있거나 꺼져 있어도 알림이 뜹니다. 서버가 JDK만으로 `.p8` 키의 ES256 토큰을 만들어 HTTP/2로 보내고, 토큰은 50분 동안 다시 씁니다. APNs 본문은 Apple이 읽을 수 있어서 링크와 이름은 넣지 않습니다. 알림을 누르면 App Clip이 기억해 둔 링크를 엽니다. 기기 토큰은 웹 푸시 구독처럼 서버 메모리에 링크마다 3개까지 두고, 타거나 픽업이 끝나거나 APNs가 410, `BadDeviceToken`, `DeviceTokenNotForTopic`으로 답하면 지웁니다. 뒤의 둘은 `WAY_APNS_TOPIC`이나 빌드 환경이 틀려도 오는 답이라 로그에 남깁니다. 등록이 네트워크 문제로 실패하면 2초, 5초, 10초, 30초 간격으로 다시 보냅니다. 서버를 다시 켜면 토큰이 없어지지만 App Clip을 다시 열 때 또 등록합니다. 화면이 앞에 있을 때는 같은 소식의 지역 알림과 원격 알림 중 먼저 온 것 하나만 보여 줍니다. Xcode로 개발 서명한 빌드와 시뮬레이터는 sandbox로, TestFlight, App Store, Ad Hoc 빌드는 운영 APNs로 보냅니다. App Clip이 서명 프로파일의 `aps-environment`를 읽어 등록할 때 알려 줍니다. 키가 없으면 App Clip은 화면이 앞에 있을 때만 알림을 띄웁니다. WAY 앱이 깔린 휴대폰은 링크가 앱으로 열리는데, 앱은 아직 토큰을 등록하지 않습니다.
 - **연결 파일과 배너:** 서버의 `GET /.well-known/apple-app-site-association`이 App Clip(`appclips`)과 앱의 `/p/*` 유니버설 링크(`applinks`)를 알립니다. 값이 없으면 404입니다. App Store 번호나 App Clip 번들 ID가 있으면 동승자 페이지에 Smart App Banner(`apple-itunes-app`, `app-clip-display=card`)와 링크 미리보기 그림(`og:image`, `/web/icons/og-way.png`)을 함께 넣습니다. 메시지 앱은 이 두 태그를 보고 링크를 App Clip 카드로 보여 줍니다. 그림 주소는 `WAY_PUBLIC_URL`로 만듭니다.
 
 | 서버 환경 변수 | 뜻 |
 |---|---|
 | `WAY_VAPID_PUBLIC_KEY` · `WAY_VAPID_PRIVATE_KEY` | 웹 푸시 키 쌍(base64url). `./gradlew :server:run --args=vapid-keys`가 새로 만들어 세 줄로 찍습니다. 한 번 정하면 바꾸지 않습니다(바꾸면 받은 구독이 모두 끊깁니다) |
 | `WAY_VAPID_SUBJECT` | 푸시 서비스가 연락할 곳. `mailto:` 또는 `https://`로 시작합니다. 세 값이 모두 없으면 웹 푸시를 끄고, 하나라도 빠지거나 틀리면 이유를 로그에 남기고 끕니다 |
+| `WAY_APNS_TEAM_ID` · `WAY_APNS_KEY_ID` | 유료 Apple Developer Program 팀 ID와 APNs 키 ID. 둘 다 대문자·숫자 10자리입니다 |
+| `WAY_APNS_PRIVATE_KEY` | APNs 키 파일(`AuthKey_<키 ID>.p8`) 내용. 셸 환경 변수로 줄 때는 PEM 그대로(`"$(cat AuthKey_….p8)"`) 넣어도 됩니다. `apns.env` 같은 env 파일에는 여러 줄을 넣을 수 없어서 가운데 base64를 한 줄로 이어 넣습니다. 세 값이 모두 없으면 APNs를 끄고, 하나라도 빠지거나 틀리면 이유를 로그에 남기고 끕니다 |
+| `WAY_APNS_TOPIC` | 알림을 받을 번들 ID. 없으면 `com.kscho.way.ios.Clip` |
 | `WAY_APPLE_APPCLIP_IDS` | `<팀 ID>.com.kscho.way.ios.Clip`. 쉼표로 여럿 |
 | `WAY_APPLE_APP_IDS` | `<팀 ID>.com.kscho.way.ios`. 쉼표로 여럿 |
 | `WAY_APPLE_APP_STORE_ID` · `WAY_APPLE_APPCLIP_BUNDLE_ID` | Smart App Banner의 `app-id`(숫자)와 `app-clip-bundle-id` |
 
-Lightsail에서는 `~/way/push.env`와 `~/way/apple.env`에 넣습니다([deploy/lightsail/README.md](deploy/lightsail/README.md)). App Clip과 앱이 여는 도메인은 `ios/Config/Way.xcconfig`의 `WAY_LINK_DOMAIN`입니다.
+Lightsail에서는 `~/way/push.env`, `~/way/apple.env`, `~/way/apns.env`에 넣습니다([deploy/lightsail/README.md](deploy/lightsail/README.md)). App Clip과 앱이 여는 도메인은 `ios/Config/Way.xcconfig`의 `WAY_LINK_DOMAIN`입니다.
 
 로컬에서 해 보기:
 
@@ -363,15 +367,24 @@ Lightsail에서는 `~/way/push.env`와 `~/way/apple.env`에 넣습니다([deploy
    SIMCTL_CHILD__XCAppClipURL=http://localhost:8080/p/<토큰> xcrun simctl launch booted com.kscho.way.ios.Clip
    ```
    `simctl`은 이 값을 링크로 넘기지 않고 환경 변수로만 넘겨서, 디버그 빌드의 App Clip이 직접 읽습니다. 이렇게 설치한 App Clip은 8시간 알림을 받지 못해 알림 허용을 묻습니다.
+4. **iPhone 시뮬레이터 APNs:** Apple 실리콘 맥의 시뮬레이터도 실제 기기 토큰을 받습니다. 유료 팀 키가 없으면 임시 키로 서버를 띄웁니다. 등록은 되고(`POST /api/p/<토큰>/apns → 204`), 실제로 보내면 Apple이 `403 InvalidProviderToken`으로 거절합니다(키가 없으면 등록이 404):
+   ```bash
+   WAY_APNS_TEAM_ID=ABCDE12345 WAY_APNS_KEY_ID=KEY1234567 WAY_APNS_PRIVATE_KEY="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256)" ./gradlew :server:run
+   ```
+   3번처럼 App Clip을 띄우면 토큰을 등록합니다. 알림이 뜨는 모습은 서버가 보내는 것과 같은 본문을 `simctl push`로 넣어 봅니다. App Clip을 홈으로 내리거나 종료한 뒤에도 뜹니다:
+   ```bash
+   printf '%s' '{"aps":{"alert":{"title":"차량이 픽업 위치에 도착했어요","body":"1분 30초 안에 탑승해 주세요."},"sound":"default","thread-id":"way-pickup"},"kind":"ARRIVED"}' > /tmp/way-arrived.json
+   xcrun simctl push booted com.kscho.way.ios.Clip /tmp/way-arrived.json
+   ```
 
-이 컴퓨터에서 확인한 것: 서버 시험(웹 푸시 암호화는 RFC 8291 예시와 바이트까지 같고, 가짜 푸시 서비스로 보낸 알림을 풀어 봅니다), 데스크톱 Chrome(헤드리스)에서 "도착 알림 받기"를 눌러 FCM 구독을 서버에 등록한 것, 시뮬레이터 App Clip이 링크로 열려 "링크 확인"을 보내고 곧 도착 → 도착 타이머 → 탑승 완료로 실시간으로 바뀌는 것. 알림이 화면에 뜨는 모습과 실제 기기는 확인하지 못했습니다.
+이 컴퓨터에서 확인한 것: 서버 시험(웹 푸시 암호화는 RFC 8291 예시와 바이트까지 같고, 가짜 푸시 서비스로 보낸 알림을 풀어 봅니다), 데스크톱 Chrome(헤드리스)에서 "도착 알림 받기"를 눌러 FCM 구독을 서버에 등록한 것, 시뮬레이터 App Clip이 링크로 열려 "링크 확인"을 보내고 곧 도착 → 도착 타이머 → 탑승 완료로 실시간으로 바뀌는 것. APNs는 서버 시험(가짜 APNs로 경로, 머리글, 본문, 실패 처리), JDK 17이 Apple sandbox와 HTTP/2로 연결되는 것(임시 키라 `403 InvalidProviderToken`), 시뮬레이터 App Clip이 기기 토큰을 받아 서버에 등록하는 것, `simctl push`로 넣은 알림이 App Clip이 앞에 있을 때와 뒤에 있을 때와 종료됐을 때 뜨고 누르면 마지막 링크로 열리는 것까지 확인했습니다. 실제 키로 Apple을 거쳐 기기에 가는 것과 실제 기기는 확인하지 못했습니다.
 
 사람이 해야 하는 일:
 
-1. **Apple Developer Program(유료) 팀:** 팀 ID와 `com.kscho.way.ios`, `com.kscho.way.ios.Clip` App ID, Associated Domains와 On Demand Install Capable 기능. 무료 계정은 App Clip을 기기용으로 서명할 수 없습니다.
-2. **팀이 생긴 뒤 Xcode에서:** 두 타깃에 팀을 고르고, `CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]` 조건을 기기 빌드에도 적용합니다(`Way`는 CarPlay 승인 전이면 CarPlay 키를 뺀 파일로). 그리고 `Way` 타깃 Build Phases에 "Embed App Clips"(WayClip.app)를 더합니다. 지금은 무료 계정으로도 `Way`를 기기에 빌드할 수 있게 App Clip을 앱에 넣지 않았고, 권한(entitlement)도 시뮬레이터 빌드에만 붙습니다.
+1. **Apple Developer Program(유료) 팀:** 팀 ID와 `com.kscho.way.ios`, `com.kscho.way.ios.Clip` App ID, Associated Domains와 On Demand Install Capable 기능. App Clip App ID에는 Push Notifications도 켭니다. 무료 계정은 App Clip을 기기용으로 서명할 수 없습니다.
+2. **팀이 생긴 뒤 Xcode에서:** 두 타깃에 팀을 고르고, `CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]` 조건을 기기 빌드에도 적용합니다(`Way`는 CarPlay 승인 전이면 CarPlay 키를 뺀 파일로). 그리고 `Way` 타깃 Build Phases에 "Embed App Clips"(WayClip.app)를 더합니다. `WayClip.entitlements`의 `aps-environment`는 `development`이고, TestFlight나 App Store로 내보낼 때 Xcode가 `production`으로 바꿉니다. 지금은 무료 계정으로도 `Way`를 기기에 빌드할 수 있게 App Clip을 앱에 넣지 않았고, 권한(entitlement)도 시뮬레이터 빌드에만 붙습니다.
 3. **서버:** VAPID 키를 `push.env`에, App ID를 `apple.env`에 넣습니다. 도메인이 리다이렉트 없이 https로 연결 파일을 줘야 합니다. 도메인은 App Clip 권한, 연결 파일, App Store Connect에 함께 들어가서 바꾸면 새 빌드와 심사가 필요합니다. 임시 도메인(`way.posktop.duckdns.org`)을 계속 쓸지 첫 업로드 전에 정합니다.
-4. **APNs 키:** App Clip이 뒤에 있을 때도 알림을 받으려면 APNs 푸시가 있어야 합니다. 이번에는 만들지 않았고, 앞에 있을 때의 지역 알림만 있습니다.
+4. **APNs 키:** Certificates, Identifiers & Profiles > Keys에서 Apple Push Notifications service(APNs)를 켠 키를 만들고 `.p8`을 내려받습니다(한 번만 받을 수 있습니다). 환경을 고르게 되어 있으면 Sandbox & Production을 고릅니다. 서버는 키 하나로 두 환경에 보냅니다. 팀 ID, 키 ID, 키 내용을 서버 `apns.env`에 넣습니다([deploy/lightsail/README.md](deploy/lightsail/README.md)).
 5. **실제 기기:** Android 휴대폰 Chrome에서 실제 도메인으로 알림 받기를 해 봅니다. iPhone(iOS 17 이상, 개발자 모드)에는 개발 서명한 App Clip을 한 번 실행해 두고, 설정 > 개발자 > Local Experiences에 `https://way.posktop.duckdns.org/p/`를 등록한 뒤 실제 픽업 링크의 QR 코드로 엽니다. 메시지 앱의 App Clip 카드와 Safari 배너는 App Store에 낸 뒤에야 뜹니다.
 6. **App Store Connect:** 앱 레코드(App Store 번호), TestFlight 업로드, App Clip 경험 등록. App Clip 카드 그림을 정하면 보통 링크 미리보기 그림도 같은 그림으로 씁니다. 그때 `server/src/main/resources/web/icons/og-way.png`를 바꿉니다.
 

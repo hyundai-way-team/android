@@ -16,11 +16,13 @@ services:
     #   tmap.env   TMAP 앱 키(TMAP_APP_KEY=…)
     #   push.env   동승자 웹 푸시 키(WAY_VAPID_PUBLIC_KEY·WAY_VAPID_PRIVATE_KEY·WAY_VAPID_SUBJECT)
     #   apple.env  iPhone App Clip·앱 연결(WAY_APPLE_APPCLIP_IDS·WAY_APPLE_APP_IDS·WAY_APPLE_APP_STORE_ID·WAY_APPLE_APPCLIP_BUNDLE_ID)
+    #   apns.env   iPhone App Clip 알림 키(WAY_APNS_TEAM_ID·WAY_APNS_KEY_ID·WAY_APNS_PRIVATE_KEY)
     env_file:
       - kakao.env
       - tmap.env
       - push.env
       - apple.env
+      - apns.env
     # 포스크탑과 같은 기계라 넘치지 않게 막는다
     mem_limit: 420m
     networks:

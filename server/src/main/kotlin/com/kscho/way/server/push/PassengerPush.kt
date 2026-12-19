@@ -2,8 +2,9 @@ package com.kscho.way.server.push
 
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
-/** 픽업 상태가 바뀔 때 동승자 휴대폰에 알림을 보내는 곳. 웹 푸시가 꺼져 있으면 PickupHub 가 null 로 받는다. */
+/** 픽업 상태가 바뀔 때 동승자 휴대폰에 알림을 보내는 곳(웹 푸시·APNs). 둘 다 꺼져 있으면 PickupHub 가 null 로 받는다. */
 interface PassengerPush {
   /** 상태가 실제로 바뀐 순간 한 번만 부른다(PickupHub 가 상태를 바꾼 결과로 판단). 보내기는 뒤에서 한다. */
   fun send(token: String, note: PassengerNote)
@@ -40,6 +41,21 @@ data class PassengerNote(val kind: Kind, val title: String, val body: String, va
       }
       .toString()
 
+  /** App Clip 이 받는 APNs 본문. 주소(링크 토큰)는 넣지 않는다. kind 는 App Clip 이 앞에서 띄운 지역 알림과 겹치지 않게 본다. */
+  fun apnsJson(): String =
+    buildJsonObject {
+        putJsonObject("aps") {
+          putJsonObject("alert") {
+            put("title", title)
+            put("body", body)
+          }
+          put("sound", "default")
+          put("thread-id", TAG)
+        }
+        put("kind", kind.name)
+      }
+      .toString()
+
   companion object {
     const val TAG = "way-pickup"
 
@@ -57,6 +73,25 @@ data class PassengerNote(val kind: Kind, val title: String, val body: String, va
         m == 0 -> "${s}초"
         s == 0 -> "${m}분"
         else -> "${m}분 ${s}초"
+      }
+    }
+  }
+}
+
+/** 같은 소식을 켜져 있는 알림 길 모두(웹 푸시·APNs)에 보낸다. */
+class PassengerPushes(private val channels: List<PassengerPush>) : PassengerPush {
+  override fun send(token: String, note: PassengerNote) = channels.forEach { it.send(token, note) }
+
+  override fun forget(token: String) = channels.forEach { it.forget(token) }
+
+  companion object {
+    /** 켜진 길이 없으면 null, 하나면 그것, 둘 이상이면 묶는다. */
+    fun of(vararg channels: PassengerPush?): PassengerPush? {
+      val on = channels.filterNotNull()
+      return when (on.size) {
+        0 -> null
+        1 -> on.single()
+        else -> PassengerPushes(on)
       }
     }
   }

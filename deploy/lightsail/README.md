@@ -77,6 +77,18 @@ Free 요금제는 자동차 경로가 하루 1,000건이라, 서버가 하루 90
    ```
 2. 로컬 서버는 `./gradlew :server:run --args=vapid-keys` 로 만든 세 줄을 환경 변수로 넣고 띄운다.
 
+## iPhone App Clip 알림(APNs 키)
+
+키가 있으면 App Clip 이 뒤에 있거나 꺼져 있어도 곧 도착·도착·도착 시간 변경 알림이 간다. 없으면 App Clip 은 화면이 앞에 있을 때만 알림을 띄운다.
+
+1. [Apple Developer > Keys](https://developer.apple.com/account/resources/authkeys/list) 에서 Apple Push Notifications service(APNs)를 켠 키를 만들고 `AuthKey_<키 ID>.p8` 을 내려받는다. 파일은 한 번만 받을 수 있다.
+2. 이 컴퓨터에서 서버의 `~/way/apns.env` 로 보내고 컨테이너를 다시 띄운다. 키는 가운데 base64 만 한 줄로 이어 넣는다:
+   ```bash
+   P8=~/Downloads/AuthKey_<키 ID>.p8; { echo "WAY_APNS_TEAM_ID=<팀 ID>"; echo "WAY_APNS_KEY_ID=<키 ID>"; printf 'WAY_APNS_PRIVATE_KEY=%s\n' "$(grep -v -- ----- "$P8" | tr -d '\n')"; } | ssh -i ~/.ssh/LightsailDefaultKey-ap-northeast-2.pem ubuntu@13.124.198.66 'umask 077; cat > ~/way/apns.env && cd ~/way && docker compose up -d && sleep 15 && docker logs --tail 20 way-server | grep "iPhone 알림"'
+   ```
+3. 로컬 서버는 같은 세 값을 환경 변수로 넣고 띄운다. 개발 서명한 빌드·시뮬레이터는 sandbox, TestFlight·App Store·Ad Hoc 빌드는 운영 APNs 로 간다. App Clip 이 서명 프로파일을 읽어 등록할 때 어느 쪽인지 알려 준다.
+4. 로그에 `APNs 400 DeviceTokenNotForTopic` 이 보이면 `WAY_APNS_TOPIC` 이 App Clip 번들 ID 와 다르다(비워 두면 App Clip). `APNs 403` 은 팀 ID·키 ID·키가 서로 맞지 않는 것이다.
+
 ## iPhone App Clip 연결
 
 App Clip 과 iPhone 앱이 `https://<도메인>/p/…` 링크를 열려면 서버가 `/.well-known/apple-app-site-association` 을 줘야 한다. 값이 없으면 404.
