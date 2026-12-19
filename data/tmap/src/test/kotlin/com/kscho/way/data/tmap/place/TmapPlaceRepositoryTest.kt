@@ -1,0 +1,209 @@
+package com.kscho.way.data.tmap.place
+
+import com.kscho.way.data.tmap.TmapAddress
+import com.kscho.way.data.tmap.TmapFailure
+import com.kscho.way.data.tmap.TmapPlaces
+import com.kscho.way.data.tmap.TmapPoi
+import com.kscho.way.data.tmap.TmapResult
+import com.kscho.way.domain.model.geo.LatLng
+import com.kscho.way.domain.model.place.LocationDescription
+import com.kscho.way.domain.model.place.Place
+import com.kscho.way.domain.repository.place.PlaceRepository
+import java.io.IOException
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class TmapPlaceRepositoryTest {
+  private class FakeTmap : TmapPlaces {
+    var pois: TmapResult<List<TmapPoi>> = TmapResult.Empty
+    var address: TmapResult<TmapAddress> = TmapResult.Empty
+    var crash: Exception? = null
+    val searched = mutableListOf<Triple<String, LatLng?, Int>>()
+    val described = mutableListOf<LatLng>()
+
+    override suspend fun searchPois(keyword: String, center: LatLng?, count: Int): TmapResult<List<TmapPoi>> {
+      searched += Triple(keyword, center, count)
+      crash?.let { throw it }
+      return pois
+    }
+
+    override suspend fun reverseGeocode(at: LatLng): TmapResult<TmapAddress> {
+      described += at
+      crash?.let { throw it }
+      return address
+    }
+  }
+
+  private class FakeOffline : PlaceRepository {
+    var description = LocationDescription("스타벅스 연세대점 앞", "신촌로 · 도로 북쪽 인도")
+    var broken: Exception? = null
+    val searched = mutableListOf<String>()
+
+    override suspend fun search(query: String): List<Place> {
+      searched += query
+      return listOf(OFFLINE_PLACE)
+    }
+
+    override suspend fun describe(location: LatLng): LocationDescription {
+      broken?.let { throw it }
+      return description
+    }
+  }
+
+  private val tmap = FakeTmap()
+  private val offline = FakeOffline()
+  private var origin: LatLng? = HERE
+  private val repo = TmapPlaceRepository(tmap, origin = { origin }, fallback = offline)
+
+  private val station =
+    TmapPoi(
+      id = "1102539",
+      name = "신촌역[2호선]",
+      address = "서울 마포구 노고산동",
+      roadAddress = "서울 마포구 신촌로 지하 90",
+      front = LatLng(37.5552756, 126.9367251),
+      center = LatLng(37.5550587, 126.9368346),
+    )
+
+  private val sinchonAddress =
+    TmapAddress(
+      full = "서울특별시 마포구 신촌동,서울특별시 마포구 노고산동 57-1,서울특별시 마포구 신촌로 지하 90",
+      city = "서울특별시",
+      district = "마포구",
+      town = null,
+      legalDong = "노고산동",
+      ri = null,
+      bunji = "57-1",
+      roadName = "신촌로",
+      buildingNumber = "지하 90",
+      buildingName = "신촌역(2호선)",
+    )
+
+  private val notFound: List<TmapResult<Nothing>> =
+    listOf(TmapResult.Empty, TmapResult.NoRoute) + TmapFailure.entries.map { TmapResult.Unavailable(it) }
+
+  // 검색
+
+  @Test
+  fun search_turnsTmapPoisIntoPlaces_aroundTheOrigin() = runTest {
+    val noFront = station.copy(id = "2", name = "입구 없음", front = null)
+    tmap.pois = TmapResult.Found(listOf(station, noFront))
+
+    val places = repo.search("신촌역")
+
+    assertEquals(
+      listOf(
+        Place("tmap:1102539", "신촌역[2호선]", "서울 마포구 노고산동", LatLng(37.5552756, 126.9367251)),
+        Place("tmap:2", "입구 없음", "서울 마포구 노고산동", LatLng(37.5550587, 126.9368346)),
+      ),
+      places,
+    )
+    assertEquals(listOf(Triple("신촌역", HERE, 8)), tmap.searched)
+    assertTrue(offline.searched.isEmpty())
+  }
+
+  @Test
+  fun search_fallsBackToTheOfflineIndex_onEveryAnswerButFound() = runTest {
+    for (result in notFound) {
+      tmap.pois = result
+      offline.searched.clear()
+      assertEquals("$result", listOf(OFFLINE_PLACE), repo.search("신촌역"))
+      assertEquals("$result", listOf("신촌역"), offline.searched)
+    }
+    assertEquals(notFound.size, tmap.searched.size)
+  }
+
+  @Test
+  fun search_fallsBack_whenTmapThrows() = runTest {
+    tmap.crash = IllegalStateException("뜻밖의 오류")
+    assertEquals(listOf(OFFLINE_PLACE), repo.search("신촌역"))
+  }
+
+  @Test
+  fun search_shorterThanTwoLetters_staysOffline() = runTest {
+    tmap.pois = TmapResult.Found(listOf(station))
+
+    assertEquals(listOf(OFFLINE_PLACE), repo.search("신"))
+    assertEquals(listOf(OFFLINE_PLACE), repo.search(" 신 "))
+    assertEquals(listOf(OFFLINE_PLACE), repo.search(""))
+    assertTrue(tmap.searched.isEmpty())
+
+    repo.search("신 촌")
+    assertEquals(1, tmap.searched.size)
+  }
+
+  @Test
+  fun search_withoutAnOrigin_orWhenItFails_searchesWithoutACentre() = runTest {
+    tmap.pois = TmapResult.Found(listOf(station))
+    origin = null
+    repo.search("신촌역")
+    val failing = TmapPlaceRepository(tmap, origin = { throw IOException("위치 없음") }, fallback = offline)
+    failing.search("신촌역")
+
+    assertEquals(listOf(null, null), tmap.searched.map { it.second })
+  }
+
+  // 설명
+
+  @Test
+  fun describe_keepsTheOfflineTitle_andUsesTheTmapAddressLine() = runTest {
+    tmap.address = TmapResult.Found(sinchonAddress)
+
+    assertEquals(LocationDescription("스타벅스 연세대점 앞", "마포구 신촌로 지하 90 · 신촌역(2호선)"), repo.describe(HERE))
+    assertEquals(listOf(HERE), tmap.described)
+  }
+
+  @Test
+  fun describe_whenTheIndexFindsNothing_takesTheTitleFromTmapToo() = runTest {
+    offline.description = LocationDescription(LocationDescription.UNNAMED_TITLE, "큰길에서 떨어진 곳 · 골목 안일 수 있어요")
+
+    tmap.address = TmapResult.Found(sinchonAddress)
+    assertEquals(LocationDescription("신촌역(2호선) 앞", "마포구 신촌로 지하 90"), repo.describe(HERE))
+
+    tmap.address = TmapResult.Found(sinchonAddress.copy(buildingName = null))
+    assertEquals(LocationDescription("신촌로 지하 90", "마포구 신촌로 지하 90"), repo.describe(LatLng(37.0, 127.0)))
+
+    tmap.address = TmapResult.Found(sinchonAddress.copy(buildingName = null, roadName = null, buildingNumber = null))
+    assertEquals(LocationDescription("노고산동 57-1", "마포구 노고산동 57-1"), repo.describe(LatLng(37.1, 127.0)))
+  }
+
+  @Test
+  fun describe_keepsTheOfflineWording_onEveryAnswerButFound() = runTest {
+    for (result in notFound) {
+      tmap.address = result
+      assertEquals("$result", offline.description, repo.describe(HERE))
+    }
+    tmap.crash = IllegalStateException("뜻밖의 오류")
+    assertEquals(offline.description, repo.describe(HERE))
+  }
+
+  @Test
+  fun describe_withABrokenIndex_usesTmapAlone_orFailsAsBefore() = runTest {
+    offline.broken = IOException("색인 파일 없음")
+    tmap.address = TmapResult.Found(sinchonAddress)
+    assertEquals(LocationDescription("신촌역(2호선) 앞", "마포구 신촌로 지하 90"), repo.describe(HERE))
+
+    tmap.address = TmapResult.Unavailable(TmapFailure.NETWORK)
+    try {
+      repo.describe(HERE)
+      fail("오프라인 오류가 그대로 나가야 해요")
+    } catch (e: IOException) {
+      assertEquals("색인 파일 없음", e.message)
+    }
+  }
+
+  @Test
+  fun wrap_withoutAClient_isTheOfflineRepository() {
+    assertSame(offline, TmapPlaceRepository.wrap(offline, null) { HERE })
+    assertTrue(TmapPlaceRepository.wrap(offline, tmap) { HERE } is TmapPlaceRepository)
+  }
+
+  private companion object {
+    val HERE = LatLng(37.5567, 126.942)
+    val OFFLINE_PLACE = Place("poi:1", "신촌역", "서울 마포구 노고산동", LatLng(37.555, 126.937))
+  }
+}

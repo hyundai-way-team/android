@@ -1,0 +1,88 @@
+package com.kscho.way.data.tmap.place
+
+import com.kscho.way.data.tmap.TmapAddress
+import com.kscho.way.data.tmap.TmapPlaces
+import com.kscho.way.data.tmap.TmapPoi
+import com.kscho.way.data.tmap.TmapResult
+import com.kscho.way.data.tmap.valueOrNull
+import com.kscho.way.domain.model.geo.LatLng
+import com.kscho.way.domain.model.place.LocationDescription
+import com.kscho.way.domain.model.place.Place
+import com.kscho.way.domain.repository.place.PlaceRepository
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+
+/**
+ * TMAP 을 먼저 보는 장소 저장소. TMAP 이 답하지 못하면(빈 답, 몫 소진, 키 오류, 연결 실패, 시간 초과) [fallback](오프라인 색인)으로 답한다.
+ *
+ * - 검색: 공백을 뺀 [MIN_QUERY_LENGTH] 글자 이상일 때만 TMAP POI 를 [RESULT_COUNT] 개, [origin] 을 중심으로 찾는다.
+ *   더 짧은 검색어는 몫을 아끼려고 오프라인 색인으로 찾는다.
+ * - 설명: 제목은 오프라인 문구("<장소> 앞", "<도로> 근처")를 그대로 두고, 둘째 줄을 TMAP 역지오코딩 주소로 바꾼다.
+ *   오프라인 색인이 둘레에서 아무것도 찾지 못했을 때([LocationDescription.UNNAMED_TITLE])만 제목도 TMAP 주소로 바꾼다.
+ */
+class TmapPlaceRepository(
+  private val client: TmapPlaces,
+  private val origin: suspend () -> LatLng?,
+  private val fallback: PlaceRepository,
+) : PlaceRepository {
+  override suspend fun search(query: String): List<Place> {
+    if (query.count { !it.isWhitespace() } < MIN_QUERY_LENGTH) return fallback.search(query)
+    val center = attempt { origin() }.getOrNull()
+    val found = attempt { client.searchPois(query, center, RESULT_COUNT) }.getOrNull()?.valueOrNull()
+    val places = found?.mapNotNull(::placeOf).orEmpty()
+    return places.ifEmpty { fallback.search(query) }
+  }
+
+  override suspend fun describe(location: LatLng): LocationDescription = coroutineScope {
+    val tmap = async { attempt { client.reverseGeocode(location) }.getOrNull()?.valueOrNull() }
+    val offline = attempt { fallback.describe(location) }
+    val address = tmap.await() ?: return@coroutineScope offline.getOrThrow()
+    val known = offline.getOrNull()
+    if (known == null || known.title == LocationDescription.UNNAMED_TITLE) {
+      val title = titleOf(address)
+      LocationDescription(title ?: known?.title ?: LocationDescription.UNNAMED_TITLE, detailOf(address, buildingInTitle = title != null && address.buildingName != null) ?: known?.detail.orEmpty())
+    } else {
+      LocationDescription(known.title, detailOf(address, buildingInTitle = false) ?: known.detail)
+    }
+  }
+
+  private fun placeOf(poi: TmapPoi): Place? {
+    val at = poi.location ?: return null
+    return Place(id = "$ID_PREFIX${poi.id}", name = poi.name, address = poi.address.ifBlank { poi.roadAddress.orEmpty() }, location = at)
+  }
+
+  /** "<건물> 앞", 없으면 "<도로> <건물번호>", 그것도 없으면 "<법정동> <지번>". */
+  private fun titleOf(address: TmapAddress): String? {
+    address.buildingName?.let { return "$it 앞" }
+    address.roadName?.let { road -> return listOfNotNull(road, address.buildingNumber).joinToString(" ") }
+    address.legalDong?.let { dong -> return listOfNotNull(dong, address.bunji).joinToString(" ") }
+    return null
+  }
+
+  /** "마포구 신촌로 지하 90 · 신촌역(2호선)". 건물 이름이 이미 제목에 있으면 다시 쓰지 않는다. */
+  private fun detailOf(address: TmapAddress, buildingInTitle: Boolean): String? {
+    val line = address.roadAddress ?: address.lotAddress ?: address.full.substringAfterLast(',').trim().ifEmpty { null } ?: return null
+    val building = address.buildingName?.takeUnless { buildingInTitle }
+    return listOfNotNull(line, building).joinToString(" · ")
+  }
+
+  private suspend fun <T> attempt(block: suspend () -> T): Result<T> =
+    try {
+      Result.success(block())
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(e)
+    }
+
+  companion object {
+    const val MIN_QUERY_LENGTH = 2
+    const val RESULT_COUNT = 8
+    const val ID_PREFIX = "tmap:"
+
+    /** [client] 가 없으면(키가 비었으면) [fallback] 을 그대로 돌려준다. */
+    fun wrap(fallback: PlaceRepository, client: TmapPlaces?, origin: suspend () -> LatLng?): PlaceRepository =
+      if (client == null) fallback else TmapPlaceRepository(client, origin, fallback)
+  }
+}

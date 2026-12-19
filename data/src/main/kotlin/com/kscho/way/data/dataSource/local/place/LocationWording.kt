@@ -31,7 +31,7 @@ internal object LocationWording {
     val title =
       when {
         landmark != null -> "${index.poiName[landmark]} 앞"
-        road == null -> "지도에서 고른 위치"
+        road == null -> LocationDescription.UNNAMED_TITLE
         road.onRoad -> "${road.name} 도로 위"
         else -> "${road.name} 근처"
       }
