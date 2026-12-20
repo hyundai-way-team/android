@@ -13,6 +13,13 @@ class AttributionTest {
   }
 
   @Test
+  fun tmapMap_dropsTheOpenStreetMapAttribution_andKeepsTheDataSource() {
+    assertEquals("경로·장소 TMAP", attributionText(TMAP_ATTRIBUTION, base = null))
+    assertEquals("경로 TMAP", attributionText(TMAP_ROUTES_ATTRIBUTION, base = null))
+    assertEquals("", attributionText(null, base = null))
+  }
+
+  @Test
   fun tmapAttribution_namesOnlyWhatIsShown() {
     assertEquals("경로·장소 TMAP", tmapAttribution(routes = true, places = true))
     assertEquals("경로 TMAP", tmapAttribution(routes = true, places = false))

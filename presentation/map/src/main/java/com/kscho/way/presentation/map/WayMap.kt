@@ -1,6 +1,5 @@
 package com.kscho.way.presentation.map
 
-import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,49 +15,37 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.kscho.way.domain.model.geo.Geo
 import com.kscho.way.domain.model.geo.LatLng
 import com.kscho.way.domain.model.restriction.RestrictedZone
 import com.kscho.way.presentation.component.theme.WayColors
 import kotlin.math.cos
 import kotlin.math.ln
-import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 import org.maplibre.android.MapLibre
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng as MapLatLng
-import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
-import org.maplibre.android.maps.Style
-import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Point
 
 /**
- * 앱의 지도(MapLibre, 앱 안 오프라인 지도). [attribution] 은 지도 위에 그린 데이터의 출처로, 오른쪽 아래 지도 출처 옆에 붙는다.
+ * 앱의 지도. 기본은 앱 안 오프라인 지도(MapLibre)이고, 앱이 [LocalWayMapEngine] 으로 TMAP 지도 엔진을 주면 그쪽이 같은 내용을 그린다.
+ * 그 엔진이 이 실행에서 실패하면(인증 실패, 준비가 늦음) 앱 안 지도로 돌아간다. 가운데 핀, 설명, 확대·축소 단추, 범례, 출처는 엔진과
+ * 상관없이 이 함수가 지도 위에 그린다. [attribution] 은 지도 위에 그린 데이터의 출처로, 오른쪽 아래 지도 출처 옆에 붙는다.
  * TMAP 경로, TMAP 장소, TMAP 주소로 지은 이름을 보이면 [tmapAttribution] 으로 고른 출처를 넘긴다.
  */
 @Composable
@@ -85,137 +72,24 @@ fun WayMap(
     Box(modifier.background(WayColors.MapBg))
     return
   }
-  val context = LocalContext.current
-  val composeDensity = LocalDensity.current.density
-  val layoutDirection = LocalLayoutDirection.current
-  val paddingPx =
-    with(LocalDensity.current) {
-      listOf(
-        cameraPadding.calculateLeftPadding(layoutDirection).toPx().toDouble(),
-        cameraPadding.calculateTopPadding().toPx().toDouble(),
-        cameraPadding.calculateRightPadding(layoutDirection).toPx().toDouble(),
-        cameraPadding.calculateBottomPadding().toPx().toDouble(),
-      )
-    }
-  val mapView = rememberMapView()
-  var map by remember { mutableStateOf<MapLibreMap?>(null) }
-  var style by remember { mutableStateOf<Style?>(null) }
-  var cameraPlaced by remember { mutableStateOf(false) }
-
-  DisposableEffect(mapView) {
-    mapView.getMapAsync { m ->
-      m.uiSettings.apply {
-        isLogoEnabled = false
-        isAttributionEnabled = false
-        isCompassEnabled = false
-        isRotateGesturesEnabled = false
-        isTiltGesturesEnabled = false
-      }
-      m.setStyle(Style.Builder().fromUri(STYLE_URI)) { loaded ->
-        addWayLayers(loaded, context)
-        style = loaded
-      }
-      map = m
-    }
-    onDispose {}
-  }
-
-  LaunchedEffect(map, interactive) {
-    map?.uiSettings?.apply {
-      setAllGesturesEnabled(interactive)
-      isRotateGesturesEnabled = false
-      isTiltGesturesEnabled = false
-    }
-  }
-
-  var touchedAt by remember { mutableLongStateOf(0L) }
-  DisposableEffect(map, resumeFollowAfterMillis) {
-    val m = map
-    if (m == null || resumeFollowAfterMillis == null) return@DisposableEffect onDispose {}
-    var gesture = false
-    val started =
-      MapLibreMap.OnCameraMoveStartedListener { reason ->
-        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
-          gesture = true
-          touchedAt = SystemClock.elapsedRealtime()
-        }
-      }
-    val idle =
-      MapLibreMap.OnCameraIdleListener {
-        if (gesture) touchedAt = SystemClock.elapsedRealtime()
-        gesture = false
-      }
-    m.addOnCameraMoveStartedListener(started)
-    m.addOnCameraIdleListener(idle)
-    onDispose {
-      m.removeOnCameraMoveStartedListener(started)
-      m.removeOnCameraIdleListener(idle)
-    }
-  }
-
-  val zoom = zoomFor(metersPerDp, center.latitude, composeDensity, context.resources.displayMetrics.density)
-  LaunchedEffect(map, center, zoom, paddingPx, touchedAt) {
-    val m = map ?: return@LaunchedEffect
-    if (cameraPlaced && followCamera && touchedAt != 0L && resumeFollowAfterMillis != null) {
-      val wait = touchedAt + resumeFollowAfterMillis - SystemClock.elapsedRealtime()
-      if (wait > 0) delay(wait)
-    }
-    val update =
-      CameraUpdateFactory.newCameraPosition(
-        CameraPosition.Builder(m.cameraPosition).target(center.toMap()).zoom(zoom).padding(paddingPx.toDoubleArray()).build()
-      )
-    if (!cameraPlaced) {
-      m.moveCamera(update)
-      cameraPlaced = true
-    } else if (followCamera) {
-      m.easeCamera(update, 700)
-    }
-  }
-
-  LaunchedEffect(style, zones) { style?.getSourceAs<GeoJsonSource>(SRC_ZONES)?.setGeoJson(zonesGeoJson(zones)) }
-  LaunchedEffect(style, lines) { style?.getSourceAs<GeoJsonSource>(SRC_LINES)?.setGeoJson(linesGeoJson(lines)) }
-  LaunchedEffect(style, pins) {
-    val s = style ?: return@LaunchedEffect
-    pins.forEach { pin ->
-      val look = WayMarkers.lookOf(pin.kind) ?: return@forEach
-      val key = markerKey(look, markerLabel(pin))
-      if (s.getImage(key) == null) s.addImage(key, WayMarkers.draw(context, look, markerLabel(pin), composeDensity).bitmap)
-    }
-    s.getSourceAs<GeoJsonSource>(SRC_PINS)?.setGeoJson(pinsGeoJson(pins))
-  }
-
-  val settled by rememberUpdatedState(onCenterSettled)
-  val areaSettled by rememberUpdatedState(onVisibleAreaSettled)
-  DisposableEffect(map) {
-    val m = map ?: return@DisposableEffect onDispose {}
-    val listener =
-      MapLibreMap.OnCameraIdleListener {
-        val target = m.cameraPosition.target ?: return@OnCameraIdleListener
-        val here = LatLng(target.latitude, target.longitude)
-        settled?.invoke(here)
-        if (!cameraPlaced) return@OnCameraIdleListener
-        areaSettled?.let { report ->
-          val r = m.projection.visibleRegion
-          val corners = listOf(r.farLeft, r.farRight, r.nearLeft, r.nearRight).mapNotNull { it }
-          val radius = corners.maxOfOrNull { Geo.distanceMeters(here, LatLng(it.latitude, it.longitude)) } ?: return@let
-          report(here, radius.roundToInt())
-        }
-      }
-    m.addOnCameraIdleListener(listener)
-    onDispose { m.removeOnCameraIdleListener(listener) }
-  }
+  val engine = rememberMapEngine()
+  val control = remember { MapControl() }
+  val scene = MapScene(center, metersPerDp, zones, lines, pins, interactive, followCamera, cameraPadding, resumeFollowAfterMillis)
 
   Box(modifier.clipToBounds().background(WayColors.MapBg)) {
-    AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+    key(engine) { engine.Map(scene, control, onCenterSettled, onVisibleAreaSettled, Modifier.fillMaxSize()) }
     centerPin?.let { CenterPin(it, Modifier.align(Alignment.Center)) }
     if (caption != null) MapLabel(caption, Modifier.align(Alignment.TopStart).padding(20.dp))
     if (showZoomButtons) {
       Column(Modifier.align(Alignment.TopEnd).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ZoomButton("+") { map?.animateCamera(CameraUpdateFactory.zoomIn()) }
-        ZoomButton("−") { map?.animateCamera(CameraUpdateFactory.zoomOut()) }
+        ZoomButton("+") { control.zoomIn() }
+        ZoomButton("−") { control.zoomOut() }
       }
     }
-    Column(Modifier.align(Alignment.BottomEnd).padding(12.dp), horizontalAlignment = Alignment.End) {
+    Column(
+      Modifier.align(Alignment.BottomEnd).padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp + engine.logoInset()),
+      horizontalAlignment = Alignment.End,
+    ) {
       if (showZoneLegend) {
         Row(
           Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -227,9 +101,21 @@ fun WayMap(
         }
         Spacer(Modifier.size(6.dp))
       }
-      Text(attributionText(attribution), fontSize = 10.sp, color = WayColors.Sub, modifier = Modifier.background(Color.White.copy(alpha = 0.7f)).padding(horizontal = 4.dp))
+      val text = attributionText(attribution, base = engine.attribution)
+      if (text.isNotEmpty()) {
+        Text(text, fontSize = 10.sp, color = WayColors.Sub, modifier = Modifier.background(Color.White.copy(alpha = 0.7f)).padding(horizontal = 4.dp))
+      }
     }
   }
+}
+
+/** 앱이 준 엔진이 있고 이 실행에서 실패하지 않았으면 그 엔진, 아니면 앱 안 지도. 실패로 바뀌면 다시 그려 앱 안 지도로 넘어간다. */
+@Composable
+private fun rememberMapEngine(): WayMapEngine {
+  val chosen = LocalWayMapEngine.current ?: return MapLibreEngine
+  val health = chosen.health ?: return chosen
+  val state by health.state.collectAsState()
+  return if (state is MapEngineHealth.State.Failed) MapLibreEngine else chosen
 }
 
 @Composable
